@@ -7,6 +7,9 @@ import { PageHead } from "../components/PageHead";
 import { StatMini2 } from "../components/StatCards";
 import { uid } from "../utils/ids";
 import type { Song } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
 
 const GENERIC_MOMENTS = ["First dance", "Cocktail hour", "Last dance", "Processional"];
 
@@ -43,9 +46,9 @@ export function PlaylistPage() {
         title="Playlist"
         sub="Song choices for each moment of the weekend — from baraat dhols to a slow last dance."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptySong(defaultMoment))}>
-            {I.plus} Add song
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setEditing(emptySong(defaultMoment))}>
+            Add song
+          </Button>
         }
       />
 
@@ -136,19 +139,17 @@ export function PlaylistPage() {
                         />
                       ))}
                     </div>
-                    <button className="btn btn-sm" onClick={() => setEditing({ ...s })}>
-                      {I.edit}
-                    </button>
-                    <button
-                      className="btn btn-sm btn-danger"
+                    <Button size="sm" color="secondary" iconLeading={I.edit} onClick={() => setEditing({ ...s })} />
+                    <Button
+                      size="sm"
+                      color="primary-destructive"
+                      iconLeading={I.trash}
                       onClick={() =>
                         confirm(`Remove "${s.title}"?`, () => {
                           void removeItem("playlist", s.id);
                         })
                       }
-                    >
-                      {I.trash}
-                    </button>
+                    />
                   </div>
                 ))}
               </div>
@@ -164,56 +165,60 @@ export function PlaylistPage() {
           title={data.playlist.some((p) => p.id === editing.id) ? "Edit song" : "Add song"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Song title</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Song title"
               value={editing.title}
-              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, title: v })}
               autoFocus
             />
-          </div>
-          <div className="field">
-            <label className="label">Artist</label>
-            <input
-              className="input"
+            <Input
+              label="Artist"
               value={editing.artist}
-              onChange={(e) => setEditing({ ...editing, artist: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, artist: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Moment</label>
-              <input
-                className="input"
-                list="playlist-moments"
-                value={editing.moment}
-                onChange={(e) => setEditing({ ...editing, moment: e.target.value })}
-              />
-              <datalist id="playlist-moments">
-                {momentSuggestions.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label className="label">Energy</label>
-              <select
-                className="select"
-                value={editing.energy}
+            <div className="field-row">
+              <div>
+                <Input
+                  label="Moment"
+                  value={editing.moment}
+                  onChange={(v) => setEditing({ ...editing, moment: v })}
+                />
+                {momentSuggestions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {momentSuggestions.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className="chip cursor-pointer"
+                        onClick={() => setEditing({ ...editing, moment: m })}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <NativeSelect
+                label="Energy"
+                value={String(editing.energy)}
                 onChange={(e) => setEditing({ ...editing, energy: +e.target.value })}
-              >
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    {n} / 5
-                  </option>
-                ))}
-              </select>
+                options={[1, 2, 3, 4, 5].map((n) => ({ label: `${n} / 5`, value: String(n) }))}
+              />
             </div>
           </div>
         </Modal>

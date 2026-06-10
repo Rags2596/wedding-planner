@@ -5,6 +5,7 @@ import { App } from "./App";
 import { AuthGate } from "./components/AuthGate";
 import { AuthProvider } from "./hooks/AuthProvider";
 import { WeddingProvider } from "./hooks/WeddingProvider";
+import "./styles/globals.css";
 import "./index.css";
 
 const root = document.getElementById("root");

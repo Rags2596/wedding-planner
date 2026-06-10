@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
 import { StatMini } from "../components/StatCards";
 import type { Guest, SeatingTable, TableShape } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { useResizeObserver } from "../hooks/use-resize-observer";
+import { canvasScale, clampToRef, toRef, toScreen } from "../utils/canvasScale";
+
+/** Reference coordinate space tables are stored in (desktop-sized canvas). */
+const REF_W = 880;
+const REF_H = 620;
+const CLAMP_BOX = { refW: REF_W, refH: REF_H, margin: 40 };
+/** Screen-px movement below this is treated as a tap, not a drag. */
+const DRAG_THRESHOLD = 6;
 
 const TEMPLATES: Record<"rounds" | "banquet", SeatingTable[]> = {
   rounds: [
@@ -25,55 +37,124 @@ const TEMPLATES: Record<"rounds" | "banquet", SeatingTable[]> = {
   ],
 };
 
+/** In-flight pointer drag for a table; positions are in reference space. */
+interface TableDrag {
+  id: number;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  origX: number;
+  origY: number;
+  moved: boolean;
+  x: number;
+  y: number;
+}
+
 export function SeatingPage() {
   const { data, addItem, updateItem, removeItem, replaceCollection } = useWedding();
   const [selectedTable, setSelectedTable] = useState<number | null>(null);
   const [dragGuest, setDragGuest] = useState<Guest | null>(null);
-  const [dragTable, setDragTable] = useState<{ id: number; offX: number; offY: number } | null>(
-    null,
-  );
   const canvasRef = useRef<HTMLDivElement>(null);
   const [confirm, confirmNode] = useConfirm();
+
+  // Floor-plan scaling: measure the canvas and map reference coords to it.
+  const [canvasW, setCanvasW] = useState(REF_W);
+  const measure = useCallback(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const w = el.getBoundingClientRect().width;
+    if (w > 0) setCanvasW(w);
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+  }, [measure]);
+  useResizeObserver({ ref: canvasRef, onResize: measure });
+  const s = canvasScale(REF_W, canvasW);
+
+  // Table dragging (pointer events — works for mouse, touch and pen).
+  const tableDrag = useRef<TableDrag | null>(null);
+  const [dragPos, setDragPos] = useState<{ id: number; x: number; y: number } | null>(null);
+
+  // Tap-to-assign: an unseated guest "armed" for the next table tap.
+  const [tapGuestId, setTapGuestId] = useState<string | null>(null);
+  // Add-guest picker in the selected-table panel.
+  const [pickGuestId, setPickGuestId] = useState("");
 
   const attending = data.guests.filter((g) => g.rsvp === "yes");
   const seated = attending.filter((g) => g.table != null);
   const unseated = attending.filter((g) => g.table == null);
+  const tapGuest = unseated.find((g) => g.id === tapGuestId) ?? null;
+  const pickGuest = unseated.some((g) => g.id === pickGuestId)
+    ? pickGuestId
+    : (unseated[0]?.id ?? "");
 
   const assignGuest = (guestId: string, tableId: number | null) =>
     updateItem("guests", guestId, { table: tableId });
 
-  const onTableMouseDown = (e: React.MouseEvent, table: SeatingTable) => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    setDragTable({
+  const onTablePointerDown = (e: React.PointerEvent<HTMLDivElement>, table: SeatingTable) => {
+    const pos = clampToRef(table.x, table.y, CLAMP_BOX);
+    tableDrag.current = {
       id: table.id,
-      offX: e.clientX - rect.left - table.x,
-      offY: e.clientY - rect.top - table.y,
-    });
-    e.preventDefault();
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: pos.x,
+      origY: pos.y,
+      moved: false,
+      x: pos.x,
+      y: pos.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  useEffect(() => {
-    if (!dragTable) return;
-    const onMove = (e: MouseEvent) => {
-      if (!canvasRef.current) return;
-      const rect = canvasRef.current.getBoundingClientRect();
-      const x = Math.max(60, Math.min(rect.width - 60, e.clientX - rect.left - dragTable.offX));
-      const y = Math.max(60, Math.min(rect.height - 60, e.clientY - rect.top - dragTable.offY));
-      void updateItem("tables", dragTable.id, { x, y });
-    };
-    const onUp = () => setDragTable(null);
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-  }, [dragTable, updateItem]);
+  const onTablePointerMove = (e: React.PointerEvent<HTMLDivElement>, table: SeatingTable) => {
+    const d = tableDrag.current;
+    if (!d || d.id !== table.id) return;
+    const dx = e.clientX - d.startClientX;
+    const dy = e.clientY - d.startClientY;
+    if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    d.moved = true;
+    const next = clampToRef(d.origX + toRef(dx, s), d.origY + toRef(dy, s), CLAMP_BOX);
+    d.x = next.x;
+    d.y = next.y;
+    setDragPos({ id: table.id, x: next.x, y: next.y });
+  };
+
+  const onTablePointerUp = (table: SeatingTable) => {
+    const d = tableDrag.current;
+    if (!d || d.id !== table.id) return;
+    tableDrag.current = null;
+    setDragPos(null);
+    if (d.moved) {
+      // Persist once, at the end of the drag.
+      void updateItem("tables", table.id, { x: d.x, y: d.y });
+    } else if (tapGuest) {
+      void assignGuest(tapGuest.id, table.id);
+      setTapGuestId(null);
+    } else {
+      setSelectedTable(table.id);
+    }
+  };
+
+  const onTablePointerCancel = (table: SeatingTable) => {
+    const d = tableDrag.current;
+    if (!d || d.id !== table.id) return;
+    tableDrag.current = null;
+    setDragPos(null);
+  };
+
+  const toggleTapGuest = (id: string) => setTapGuestId((cur) => (cur === id ? null : id));
 
   const addTable = async (shape: TableShape) => {
     const id = Math.max(0, ...data.tables.map((t) => t.id)) + 1;
-    await addItem("tables", { id, label: `Table ${id}`, shape, seats: 8, x: 400, y: 250 });
+    await addItem("tables", {
+      id,
+      label: `Table ${id}`,
+      shape,
+      seats: 8,
+      x: REF_W / 2,
+      y: REF_H / 2,
+    });
   };
 
   const applyTemplate = async (kind: "rounds" | "banquet") => {
@@ -102,22 +183,32 @@ export function SeatingPage() {
       <PageHead
         eyebrow="Who sits where"
         title="Seating"
-        sub="Drag guests onto tables. Move tables on the floor plan. Round for intimate, long for grand."
+        sub="Tap a guest, then tap a table — or drag and drop. Round for intimate, long for grand."
         actions={
-          <>
-            <button className="btn" onClick={() => confirmTemplate("rounds")}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" color="secondary" onClick={() => confirmTemplate("rounds")}>
               Rounds template
-            </button>
-            <button className="btn" onClick={() => confirmTemplate("banquet")}>
+            </Button>
+            <Button size="sm" color="secondary" onClick={() => confirmTemplate("banquet")}>
               Banquet template
-            </button>
-            <button className="btn btn-primary" onClick={() => void addTable("round")}>
-              {I.plus} Round
-            </button>
-            <button className="btn btn-primary" onClick={() => void addTable("long")}>
-              {I.plus} Long
-            </button>
-          </>
+            </Button>
+            <Button
+              size="sm"
+              color="primary"
+              iconLeading={I.plus}
+              onClick={() => void addTable("round")}
+            >
+              Round
+            </Button>
+            <Button
+              size="sm"
+              color="primary"
+              iconLeading={I.plus}
+              onClick={() => void addTable("long")}
+            >
+              Long
+            </Button>
+          </div>
         }
       />
 
@@ -132,6 +223,7 @@ export function SeatingPage() {
         <div style={{ flex: 1 }}>
           <div
             ref={canvasRef}
+            data-testid="seating-canvas"
             style={{
               position: "relative",
               backgroundImage: `linear-gradient(135deg, var(--cream-2), var(--paper)),
@@ -139,7 +231,7 @@ export function SeatingPage() {
                 repeating-linear-gradient(90deg, var(--line-soft) 0, var(--line-soft) 1px, transparent 1px, transparent 40px)`,
               borderRadius: "var(--r-lg)",
               border: "1px solid var(--line)",
-              height: 620,
+              height: toScreen(REF_H, s),
               overflow: "hidden",
             }}
           >
@@ -159,14 +251,19 @@ export function SeatingPage() {
             {data.tables.map((t) => {
               const guestsHere = attending.filter((g) => g.table === t.id);
               const isRound = t.shape === "round";
-              const w = isRound ? 100 : 180;
-              const h = isRound ? 100 : 60;
+              const w = (isRound ? 100 : 180) * s;
+              const h = (isRound ? 100 : 60) * s;
               const full = guestsHere.length >= t.seats;
+              const dragging = dragPos?.id === t.id;
+              const pos = dragging ? dragPos : clampToRef(t.x, t.y, CLAMP_BOX);
               return (
                 <div
                   key={t.id}
-                  onMouseDown={(e) => onTableMouseDown(e, t)}
-                  onClick={() => setSelectedTable(t.id)}
+                  data-testid={`seating-table-${t.id}`}
+                  onPointerDown={(e) => onTablePointerDown(e, t)}
+                  onPointerMove={(e) => onTablePointerMove(e, t)}
+                  onPointerUp={() => onTablePointerUp(t)}
+                  onPointerCancel={() => onTablePointerCancel(t)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -177,8 +274,8 @@ export function SeatingPage() {
                   }}
                   style={{
                     position: "absolute",
-                    left: t.x - w / 2,
-                    top: t.y - h / 2,
+                    left: toScreen(pos.x, s) - w / 2,
+                    top: toScreen(pos.y, s) - h / 2,
                     width: w,
                     height: h,
                     background:
@@ -192,16 +289,16 @@ export function SeatingPage() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    cursor: dragTable?.id === t.id ? "grabbing" : "grab",
+                    cursor: dragging ? "grabbing" : "grab",
                     boxShadow: "var(--shadow-sm)",
                     userSelect: "none",
-                    transition:
-                      dragTable?.id === t.id ? "none" : "background 0.15s, border 0.15s",
+                    touchAction: "none",
+                    transition: dragging ? "none" : "background 0.15s, border 0.15s",
                   }}
                 >
                   <div style={{ textAlign: "center", pointerEvents: "none" }}>
-                    <div style={{ fontSize: 12, fontWeight: 500 }}>{t.label}</div>
-                    <div style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
+                    <div style={{ fontSize: Math.max(8, 12 * s), fontWeight: 500 }}>{t.label}</div>
+                    <div style={{ fontSize: Math.max(7, 10.5 * s), color: "var(--ink-muted)" }}>
                       {guestsHere.length}/{t.seats}
                     </div>
                   </div>
@@ -211,7 +308,10 @@ export function SeatingPage() {
           </div>
         </div>
 
-        <div style={{ width: 320, display: "flex", flexDirection: "column", gap: 16 }}>
+        <div
+          className="w-full lg:w-80"
+          style={{ display: "flex", flexDirection: "column", gap: 16 }}
+        >
           {selectedTableData ? (
             <div className="card">
               <div
@@ -234,38 +334,43 @@ export function SeatingPage() {
                     {selectedTableGuests.length}/{selectedTableData.seats} seats
                   </div>
                 </div>
-                <button className="btn btn-icon" onClick={() => setSelectedTable(null)}>
-                  {I.x}
-                </button>
+                <Button
+                  size="sm"
+                  color="tertiary"
+                  iconLeading={I.x}
+                  onClick={() => setSelectedTable(null)}
+                />
               </div>
-              <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 6 }}>
-                <input
-                  className="input"
+              <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+                <Input
+                  label="Table name"
                   value={selectedTableData.label}
-                  onChange={(e) =>
-                    void updateItem("tables", selectedTableData.id, { label: e.target.value })
+                  onChange={(v) =>
+                    void updateItem("tables", selectedTableData.id, { label: v })
                   }
                 />
                 <div className="field-row">
-                  <select
-                    className="select"
+                  <NativeSelect
+                    label="Shape"
                     value={selectedTableData.shape}
                     onChange={(e) =>
                       void updateItem("tables", selectedTableData.id, {
                         shape: e.target.value as TableShape,
                       })
                     }
-                  >
-                    <option value="round">Round</option>
-                    <option value="long">Long</option>
-                  </select>
-                  <input
-                    className="input"
-                    type="number"
-                    value={selectedTableData.seats}
-                    onChange={(e) =>
+                    options={[
+                      { label: "Round", value: "round" },
+                      { label: "Long", value: "long" },
+                    ]}
+                  />
+                  <Input
+                    label="Seats"
+                    type="text"
+                    inputMode="numeric"
+                    value={String(selectedTableData.seats)}
+                    onChange={(v) =>
                       void updateItem("tables", selectedTableData.id, {
-                        seats: +e.target.value,
+                        seats: Number(v) || 0,
                       })
                     }
                   />
@@ -277,7 +382,7 @@ export function SeatingPage() {
                 </div>
                 {selectedTableGuests.length === 0 && (
                   <div style={{ color: "var(--ink-muted)", fontSize: 13, fontStyle: "italic" }}>
-                    Drop guests from the list →
+                    No one seated here yet.
                   </div>
                 )}
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -297,20 +402,44 @@ export function SeatingPage() {
                       <span className="chip" style={{ fontSize: 10 }}>
                         {g.side}
                       </span>
-                      <button
-                        className="btn btn-sm btn-danger"
-                        style={{ padding: "2px 6px" }}
+                      <Button
+                        size="sm"
+                        color="tertiary-destructive"
+                        iconLeading={I.x}
                         onClick={() => void assignGuest(g.id, null)}
-                      >
-                        {I.x}
-                      </button>
+                      />
                     </div>
                   ))}
                 </div>
+                {unseated.length > 0 && (
+                  <div
+                    style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "flex-end" }}
+                  >
+                    <NativeSelect
+                      label="Add guest"
+                      size="sm"
+                      value={pickGuest}
+                      onChange={(e) => setPickGuestId(e.target.value)}
+                      options={unseated.map((g) => ({ label: g.name, value: g.id }))}
+                    />
+                    <Button
+                      size="sm"
+                      color="secondary"
+                      iconLeading={I.plus}
+                      onClick={() => {
+                        if (pickGuest) void assignGuest(pickGuest, selectedTableData.id);
+                      }}
+                    >
+                      Add to table
+                    </Button>
+                  </div>
+                )}
               </div>
-              <button
-                className="btn btn-danger btn-sm"
-                style={{ marginTop: 14 }}
+              <Button
+                size="sm"
+                color="primary-destructive"
+                iconLeading={I.trash}
+                className="mt-3.5"
                 onClick={() => {
                   const table = selectedTableData;
                   confirm(`Remove ${table.label}?`, () => {
@@ -326,15 +455,15 @@ export function SeatingPage() {
                   });
                 }}
               >
-                {I.trash} Remove table
-              </button>
+                Remove table
+              </Button>
             </div>
           ) : (
             <div className="card" style={{ color: "var(--ink-muted)", fontSize: 13 }}>
               <div className="eyebrow" style={{ marginBottom: 8 }}>
                 Tip
               </div>
-              Click a table to see &amp; edit its seats. Drag the table body to reposition on the
+              Select a table to see &amp; edit its seats. Drag a table to reposition it on the
               floor plan.
             </div>
           )}
@@ -354,6 +483,20 @@ export function SeatingPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <div className="eyebrow">Unseated · {unseated.length}</div>
             </div>
+            {tapGuest && (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: "6px 10px",
+                  background: "var(--blush)",
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  color: "var(--ink)",
+                }}
+              >
+                {tapGuest.name} selected — now tap a table to seat them.
+              </div>
+            )}
             <div
               style={{
                 flex: 1,
@@ -367,15 +510,27 @@ export function SeatingPage() {
               {unseated.map((g) => (
                 <div
                   key={g.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={tapGuest?.id === g.id}
                   draggable
                   onDragStart={() => setDragGuest(g)}
                   onDragEnd={() => setDragGuest(null)}
+                  onClick={() => toggleTapGuest(g.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleTapGuest(g.id);
+                    }
+                  }}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 8,
                     padding: "7px 10px",
-                    background: "var(--cream-2)",
+                    background: tapGuest?.id === g.id ? "var(--blush)" : "var(--cream-2)",
+                    border:
+                      "1.5px solid " + (tapGuest?.id === g.id ? "var(--rose)" : "transparent"),
                     borderRadius: 8,
                     cursor: "grab",
                     fontSize: 13,

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type MouseEvent } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
@@ -8,6 +8,9 @@ import { StatMini2 } from "../components/StatCards";
 import { formatMoney } from "../utils/format";
 import { uid } from "../utils/ids";
 import type { Gift, ThankYouStatus } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
 
 const th: CSSProperties = { textAlign: "left", padding: "11px 14px", fontWeight: 500 };
 const td: CSSProperties = { padding: "11px 14px", fontSize: 13.5, verticalAlign: "top" };
@@ -52,9 +55,14 @@ export function GiftsPage() {
         title="Gifts"
         sub="Track what came in, from whom, and which thank-you notes still need writing."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyGift(defaultEvent))}>
-            {I.plus} Add gift
-          </button>
+          <Button
+            size="sm"
+            color="primary"
+            iconLeading={I.plus}
+            onClick={() => setEditing(emptyGift(defaultEvent))}
+          >
+            Add gift
+          </Button>
         }
       />
 
@@ -74,7 +82,8 @@ export function GiftsPage() {
       </div>
 
       <div className="card-flush">
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="overflow-x-auto">
+        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
           <thead>
             <tr
               style={{
@@ -111,9 +120,10 @@ export function GiftsPage() {
                   {formatMoney(g.value)}
                 </td>
                 <td style={td}>
-                  <button
-                    className={"btn btn-sm" + (g.thankYou === "sent" ? " btn-accent" : "")}
-                    onClick={(e) => {
+                  <Button
+                    size="sm"
+                    color={g.thankYou === "sent" ? "primary" : "secondary"}
+                    onClick={(e: MouseEvent) => {
                       e.stopPropagation();
                       void updateItem("gifts", g.id, {
                         thankYou: g.thankYou === "sent" ? "pending" : "sent",
@@ -125,25 +135,26 @@ export function GiftsPage() {
                       : g.thankYou === "pending"
                         ? "Pending"
                         : "Not started"}
-                  </button>
+                  </Button>
                 </td>
                 <td style={{ ...td, textAlign: "right" }}>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    onClick={(e) => {
+                  <Button
+                    size="sm"
+                    color="primary-destructive"
+                    iconLeading={I.trash}
+                    onClick={(e: MouseEvent) => {
                       e.stopPropagation();
                       confirm(`Remove gift from ${g.from}?`, () => {
                         void removeItem("gifts", g.id);
                       });
                     }}
-                  >
-                    {I.trash}
-                  </button>
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {editing && (
@@ -153,66 +164,76 @@ export function GiftsPage() {
           title={data.gifts.some((g) => g.id === editing.id) ? "Edit gift" : "Add gift"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              {data.gifts.some((g) => g.id === editing.id) && (
+                <Button
+                  color="tertiary-destructive"
+                  onClick={() => {
+                    const gift = editing;
+                    setEditing(null);
+                    confirm(`Remove gift from ${gift.from}?`, () => {
+                      void removeItem("gifts", gift.id);
+                    });
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">From</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="From"
               value={editing.from}
-              onChange={(e) => setEditing({ ...editing, from: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, from: v })}
               autoFocus
             />
-          </div>
-          <div className="field">
-            <label className="label">Gift</label>
-            <input
-              className="input"
+            <Input
+              label="Gift"
               value={editing.item}
-              onChange={(e) => setEditing({ ...editing, item: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, item: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Event</label>
-              <input
-                className="input"
-                list="gift-events"
+            <div className="field-row">
+              <NativeSelect
+                label="Event"
                 value={editing.event}
                 onChange={(e) => setEditing({ ...editing, event: e.target.value })}
+                options={Array.from(new Set([...eventOptions, editing.event])).map((o) => ({
+                  label: o,
+                  value: o,
+                }))}
               />
-              <datalist id="gift-events">
-                {eventOptions.map((o) => (
-                  <option key={o} value={o} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label className="label">Value ($)</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.value}
-                onChange={(e) => setEditing({ ...editing, value: +e.target.value })}
+              <Input
+                label="Value ($)"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.value)}
+                onChange={(v) => setEditing({ ...editing, value: Number(v) || 0 })}
               />
             </div>
-          </div>
-          <div className="field">
-            <label className="label">Thank-you status</label>
-            <select
-              className="select"
+            <NativeSelect
+              label="Thank-you status"
               value={editing.thankYou}
               onChange={(e) =>
                 setEditing({ ...editing, thankYou: e.target.value as ThankYouStatus })
               }
-            >
-              <option value="not-started">Not started</option>
-              <option value="pending">Writing</option>
-              <option value="sent">Sent</option>
-            </select>
+              options={[
+                { label: "Not started", value: "not-started" },
+                { label: "Writing", value: "pending" },
+                { label: "Sent", value: "sent" },
+              ]}
+            />
           </div>
         </Modal>
       )}

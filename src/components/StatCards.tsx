@@ -1,4 +1,5 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { cx } from "@/utils/cx";
 
 interface StatCardProps {
   eyebrow: ReactNode;
@@ -19,19 +20,11 @@ export function StatCard({
   onClick,
   children,
 }: StatCardProps) {
-  const hover = (e: MouseEvent<HTMLDivElement>) => {
-    if (onClick) e.currentTarget.style.transform = "translateY(-2px)";
-  };
-  const out = (e: MouseEvent<HTMLDivElement>) => {
-    if (onClick) e.currentTarget.style.transform = "translateY(0)";
-  };
   return (
     <div
-      className="card"
-      style={{ cursor: onClick ? "pointer" : "default", transition: "transform 0.15s" }}
+      className={cx("card", onClick && "cursor-pointer transition hover:-translate-y-0.5")}
+      role={onClick ? "button" : undefined}
       onClick={onClick}
-      onMouseEnter={hover}
-      onMouseLeave={out}
     >
       <div className="eyebrow" style={{ marginBottom: 10 }}>{eyebrow}</div>
       <div style={{ fontFamily: "var(--serif)", fontSize: 34, fontStyle: "italic", lineHeight: 1 }}>

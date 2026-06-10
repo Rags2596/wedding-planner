@@ -6,6 +6,17 @@ import { Modal } from "../components/Modal";
 import { PageHead } from "../components/PageHead";
 import { uid } from "../utils/ids";
 import type { MenuDish } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
+
+const SPICE_OPTIONS = [
+  { label: "None", value: "0" },
+  { label: "Mild", value: "1" },
+  { label: "Medium", value: "2" },
+  { label: "Spicy", value: "3" },
+];
 
 const SECTION_ACCENTS = ["var(--butter)", "var(--sky)", "var(--blush)", "var(--sage)", "var(--lavender)"];
 
@@ -70,9 +81,9 @@ export function MenuPage() {
               {section}
             </div>
           </div>
-          <button className="btn btn-sm" onClick={() => setEditing(emptyDish(section))}>
-            {I.plus} Add
-          </button>
+          <Button size="sm" color="secondary" iconLeading={I.plus} onClick={() => setEditing(emptyDish(section))}>
+            Add
+          </Button>
         </div>
         <div style={{ marginTop: 20 }}>
           {Object.entries(byCourse).map(([course, items]) => (
@@ -113,24 +124,22 @@ export function MenuPage() {
                     <span style={{ color: "var(--warn)", fontSize: 11 }}>
                       {"●".repeat(x.spice || 0)}
                     </span>
-                    <button
-                      className="btn btn-sm"
-                      style={{ padding: "2px 7px" }}
+                    <Button
+                      size="sm"
+                      color="secondary"
+                      iconLeading={I.edit}
                       onClick={() => setEditing({ ...x })}
-                    >
-                      {I.edit}
-                    </button>
-                    <button
-                      className="btn btn-sm btn-danger"
-                      style={{ padding: "2px 7px" }}
+                    />
+                    <Button
+                      size="sm"
+                      color="tertiary-destructive"
+                      iconLeading={I.trash}
                       onClick={() =>
                         confirm(`Remove ${x.item}?`, () => {
                           void removeItem("menus", x.id);
                         })
                       }
-                    >
-                      {I.trash}
-                    </button>
+                    />
                   </div>
                 ))}
               </div>
@@ -148,9 +157,9 @@ export function MenuPage() {
         title="Menu"
         sub="One menu per section — as many as you like. ● = mild, ●●● = spicy. □ veg, ○ non-veg."
         actions={
-          <button className="btn btn-primary" onClick={() => setSectionDraft("")}>
-            {I.plus} Add section
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setSectionDraft("")}>
+            Add section
+          </Button>
         }
       />
 
@@ -162,9 +171,9 @@ export function MenuPage() {
           <div style={{ color: "var(--ink-muted)", fontSize: 13.5, marginBottom: 18 }}>
             Add a section for each menu you're serving — name it however you like (e.g. "Welcome drinks", "Dinner", "Brunch", "Reception").
           </div>
-          <button className="btn btn-primary" onClick={() => setSectionDraft("")}>
-            {I.plus} Add your first section
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setSectionDraft("")}>
+            Add your first section
+          </Button>
         </div>
       ) : (
         <div className="grid g-2" style={{ gap: 24 }}>
@@ -183,23 +192,24 @@ export function MenuPage() {
           title="New menu section"
           footer={
             <>
-              <button className="btn" onClick={() => setSectionDraft(null)}>Cancel</button>
-              <button
-                className="btn btn-primary"
+              <Button color="secondary" onClick={() => setSectionDraft(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
                 onClick={createSection}
-                disabled={!sectionDraft.trim()}
+                isDisabled={!sectionDraft.trim()}
               >
                 Create & add dish
-              </button>
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Section name</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Section name"
               value={sectionDraft}
-              onChange={(e) => setSectionDraft(e.target.value)}
+              onChange={(v) => setSectionDraft(v)}
               autoFocus
               placeholder="e.g. Welcome drinks, Dinner, Brunch"
               onKeyDown={(e) => {
@@ -217,68 +227,53 @@ export function MenuPage() {
           title={data.menus.some((x) => x.id === editing.id) ? "Edit dish" : "Add dish"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Dish</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Dish"
               value={editing.item}
-              onChange={(e) => setEditing({ ...editing, item: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, item: v })}
               autoFocus
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Section</label>
-              <input
-                className="input"
-                list="menu-sections"
+            <div className="field-row">
+              <Input
+                label="Section"
                 value={editing.section}
-                onChange={(e) => setEditing({ ...editing, section: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, section: v })}
               />
-              <datalist id="menu-sections">
-                {sections.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label className="label">Course</label>
-              <input
-                className="input"
+              <Input
+                label="Course"
                 value={editing.course}
-                onChange={(e) => setEditing({ ...editing, course: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, course: v })}
               />
             </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Spice level</label>
-              <select
-                className="select"
-                value={editing.spice}
+            <div className="field-row">
+              <NativeSelect
+                label="Spice level"
+                value={String(editing.spice)}
                 onChange={(e) => setEditing({ ...editing, spice: +e.target.value })}
-              >
-                <option value={0}>None</option>
-                <option value={1}>Mild</option>
-                <option value={2}>Medium</option>
-                <option value={3}>Spicy</option>
-              </select>
-            </div>
-            <div className="field">
-              <label className="label">Diet</label>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, paddingTop: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={editing.veg}
-                  onChange={(e) => setEditing({ ...editing, veg: e.target.checked })}
-                />{" "}
-                Vegetarian
-              </label>
+                options={SPICE_OPTIONS}
+              />
+              <div className="field" style={{ justifyContent: "flex-end" }}>
+                <Checkbox
+                  label="Vegetarian"
+                  isSelected={editing.veg}
+                  onChange={(v) => setEditing({ ...editing, veg: v })}
+                />
+              </div>
             </div>
           </div>
         </Modal>

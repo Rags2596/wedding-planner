@@ -1,0 +1,27 @@
+/**
+ * Pastel wedding theme — overrides Untitled UI's default tokens to match the
+ * app's warm, romantic palette. Loaded after theme.css so these win.
+ *
+ * We remap the `brand` scale (UU's primary accent — buttons, selected dates,
+ * focus rings) to a rose ramp, and point the font tokens at the app's
+ * serif/script/sans stack. Neutral grays from UU are kept for text/borders.
+ */
+@theme {
+  /* Fonts — mirror src/index.css (--serif / --script / --sans) */
+  --font-body: "Instrument Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Fraunces", "Playfair Display", Georgia, serif;
+  --font-script: "Caveat", "Dancing Script", cursive;
+
+  /* Brand scale → rose/blush (was purple). Drives primary actions + accents. */
+  --color-brand-50: rgb(251 241 239);
+  --color-brand-100: rgb(246 217 214);
+  --color-brand-200: rgb(239 201 196);
+  --color-brand-300: rgb(232 180 174);
+  --color-brand-400: rgb(224 163 156);
+  --color-brand-500: rgb(217 154 147);
+  --color-brand-600: rgb(201 129 122);
+  --color-brand-700: rgb(176 107 100);
+  --color-brand-800: rgb(143 87 81);
+  --color-brand-900: rgb(107 66 61);
+  --color-brand-950: rgb(74 44 41);
+}

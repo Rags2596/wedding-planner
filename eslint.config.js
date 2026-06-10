@@ -6,7 +6,17 @@ import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  // Vendored Untitled UI components (added via `npx untitledui@latest add`).
+  // They follow UU's own house style, so we don't hold them to this repo's lint rules.
+  {
+    ignores: [
+      "dist",
+      "node_modules",
+      "src/components/base/**",
+      "src/components/application/**",
+      "src/components/foundations/**",
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended, prettier],
     files: ["**/*.{ts,tsx}"],

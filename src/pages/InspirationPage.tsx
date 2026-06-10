@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
@@ -6,6 +6,10 @@ import { Modal } from "../components/Modal";
 import { PageHead } from "../components/PageHead";
 import { uid } from "../utils/ids";
 import type { InspirationPin, PaletteColor } from "../data/types";
+import { canvasScale, clampToRef, toRef, toScreen } from "../utils/canvasScale";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { TextArea } from "@/components/base/textarea/textarea";
 
 const GENERIC_TAGS = ["Attire", "Decor", "Cake", "Flowers", "Venue", "Stationery"];
 
@@ -28,19 +32,48 @@ const MIN_PIN_W = 60;
 const MIN_PIN_H = 50;
 const ROTATE_HANDLE_OFFSET = 28; // px above the pin's top edge
 
+// Pin coordinates/sizes are stored in a fixed *reference* space and scaled
+// uniformly to the actual canvas width, so phones see the same board smaller
+// instead of pins clipped away by overflow:hidden.
+const REF_W = 1100;
+const REF_H = CANVAS_HEIGHT;
+const CLAMP_MARGIN = 60; // rescue margin for legacy pins stored off-canvas
+const DRAG_THRESHOLD_PX = 6; // movement below this is a tap, not a drag
+const HANDLE_HIT = 44; // finger-sized hit area for resize/rotate handles
+const HANDLE_VISUAL = 24; // the visible part of those handles
+const TOOLBAR_CLEARANCE = 56; // px of room the toolbar needs below a pin
+
+/** "View full size" toolbar icon — the shared icon set has no expand glyph. */
+const expandIcon = (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  </svg>
+);
+
 type DragMode = "move" | "resize" | "rotate";
 
 interface DragState {
   id: string;
   mode: DragMode;
-  startMouseX: number;
-  startMouseY: number;
+  /** Whether the pin was already selected when the pointer went down (tap-to-open). */
+  wasSelected: boolean;
+  startPointerX: number;
+  startPointerY: number;
   startX: number;
   startY: number;
   startW: number;
   startH: number;
   startRotationDeg: number;
-  /** For rotate mode: angle (radians) from pin center to mouse at drag start. */
+  /** For rotate mode: angle (radians) from pin center to pointer at drag start. */
   startAngleRad: number;
 }
 
@@ -53,16 +86,19 @@ interface Resolved {
 }
 
 /**
- * Fill in defaults for legacy pins that don't yet have canvas coordinates.
- * Lays them out in a soft grid based on their index in the array.
+ * Fill in defaults for legacy pins that don't yet have canvas coordinates,
+ * laying them out in a soft grid, and clamp stored centers into the reference
+ * box so pins saved off-canvas by older desktop layouts stay reachable.
+ * All values returned are in reference space.
  */
-function resolvePin(pin: InspirationPin, idx: number, canvasW: number): Resolved {
+function resolvePin(pin: InspirationPin, idx: number): Resolved {
   const w = pin.width ?? DEFAULT_PIN_W;
   const h = pin.height ?? DEFAULT_PIN_H;
   if (pin.x != null && pin.y != null) {
-    return { x: pin.x, y: pin.y, width: w, height: h, rotation: pin.rotation ?? 0 };
+    const { x, y } = clampToRef(pin.x, pin.y, { refW: REF_W, refH: REF_H, margin: CLAMP_MARGIN });
+    return { x, y, width: w, height: h, rotation: pin.rotation ?? 0 };
   }
-  const cols = Math.max(1, Math.floor((canvasW - CANVAS_PAD * 2) / (DEFAULT_PIN_W + 30)));
+  const cols = Math.max(1, Math.floor((REF_W - CANVAS_PAD * 2) / (DEFAULT_PIN_W + 30)));
   const col = idx % cols;
   const row = Math.floor(idx / cols);
   const x = CANVAS_PAD + col * (DEFAULT_PIN_W + 30) + DEFAULT_PIN_W / 2;
@@ -129,19 +165,33 @@ export function InspirationPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
-  /** Live transform overrides during a drag — committed on mouseup. */
+  /** Live transform overrides during a drag — committed on pointerup. */
   const [liveTransform, setLiveTransform] = useState<Resolved | null>(null);
+  /** Ref mirror of liveTransform so pointerup can commit without a setState-in-updater. */
+  const liveRef = useRef<Resolved | null>(null);
+  const setLive = (v: Resolved | null) => {
+    liveRef.current = v;
+    setLiveTransform(v);
+  };
   const [canvasW, setCanvasW] = useState(900);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const migratedRef = useRef(false);
+  /** True once the active pointer drag has moved past the tap threshold. */
+  const movedRef = useRef(false);
   const [confirm, confirmNode] = useConfirm();
 
-  // Track canvas width so default placement can grid pins responsively.
+  /** Uniform scale from reference space to the rendered canvas. */
+  const s = canvasScale(REF_W, canvasW);
+
+  // Track canvas width so the board can scale to phones.
   useEffect(() => {
     if (!canvasRef.current) return;
     const el = canvasRef.current;
-    const update = () => setCanvasW(el.clientWidth);
+    const update = () => {
+      const w = el.getBoundingClientRect().width || el.clientWidth;
+      if (w > 0) setCanvasW(w);
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -183,8 +233,8 @@ export function InspirationPage() {
 
   // Resolve every pin once per render so all interactions share the same coordinates.
   const resolvedPins = useMemo(
-    () => data.inspiration.map((p, i) => ({ pin: p, t: resolvePin(p, i, canvasW) })),
-    [data.inspiration, canvasW],
+    () => data.inspiration.map((p, i) => ({ pin: p, t: resolvePin(p, i) })),
+    [data.inspiration],
   );
 
   const savePin = async () => {
@@ -256,26 +306,27 @@ export function InspirationPage() {
   };
 
   const startDrag = (
-    e: React.MouseEvent,
+    e: React.PointerEvent,
     mode: DragMode,
     pin: InspirationPin,
     t: Resolved,
   ) => {
     e.stopPropagation();
     e.preventDefault();
-    const startAngleRad = Math.atan2(e.clientY - 0, e.clientX - 0); // overwritten below for rotate
-    const cx = canvasRef.current?.getBoundingClientRect().left ?? 0;
-    const cy = canvasRef.current?.getBoundingClientRect().top ?? 0;
+    movedRef.current = false;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const cx = rect?.left ?? 0;
+    const cy = rect?.top ?? 0;
     const angleStart =
       mode === "rotate"
-        ? Math.atan2(e.clientY - (cy + t.y), e.clientX - (cx + t.x))
-        : startAngleRad;
-    setSelectedId(pin.id);
+        ? Math.atan2(e.clientY - (cy + toScreen(t.y, s)), e.clientX - (cx + toScreen(t.x, s)))
+        : 0;
     setDrag({
       id: pin.id,
       mode,
-      startMouseX: e.clientX,
-      startMouseY: e.clientY,
+      wasSelected: selectedId === pin.id,
+      startPointerX: e.clientX,
+      startPointerY: e.clientY,
       startX: t.x,
       startY: t.y,
       startW: t.width,
@@ -283,7 +334,8 @@ export function InspirationPage() {
       startRotationDeg: t.rotation,
       startAngleRad: angleStart,
     });
-    setLiveTransform({
+    setSelectedId(pin.id);
+    setLive({
       x: t.x,
       y: t.y,
       width: t.width,
@@ -292,28 +344,38 @@ export function InspirationPage() {
     });
   };
 
-  // Global mouse handlers while dragging — compute the new transform in screen space.
+  // Open a pin: lightbox for images, the editor for colour swatches.
+  const openPin = (pin: InspirationPin) => {
+    if (pin.image) setLightbox(pin);
+    else setEditing({ ...pin });
+  };
+
+  // Global pointer handlers while dragging — convert screen deltas to
+  // reference space, keep the transform local, and persist only at pointerup.
   useEffect(() => {
     if (!drag) return;
+    const scale = canvasScale(REF_W, canvasW);
 
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
-      const dx = e.clientX - drag.startMouseX;
-      const dy = e.clientY - drag.startMouseY;
+      const dx = e.clientX - drag.startPointerX;
+      const dy = e.clientY - drag.startPointerY;
+      // Tap-vs-drag threshold: ignore jitter so a tap still selects/opens.
+      if (!movedRef.current) {
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+        movedRef.current = true;
+      }
 
       if (drag.mode === "move") {
-        const nx = Math.max(
-          CANVAS_PAD,
-          Math.min(rect.width - CANVAS_PAD, drag.startX + dx),
+        const next = clampToRef(
+          drag.startX + toRef(dx, scale),
+          drag.startY + toRef(dy, scale),
+          { refW: REF_W, refH: REF_H, margin: CANVAS_PAD },
         );
-        const ny = Math.max(
-          CANVAS_PAD,
-          Math.min(rect.height - CANVAS_PAD, drag.startY + dy),
-        );
-        setLiveTransform({
-          x: nx,
-          y: ny,
+        setLive({
+          x: next.x,
+          y: next.y,
           width: drag.startW,
           height: drag.startH,
           rotation: drag.startRotationDeg,
@@ -322,9 +384,9 @@ export function InspirationPage() {
       }
 
       if (drag.mode === "resize") {
-        // Convert mouse position into the pin's local (unrotated) frame to handle rotated pins.
-        const mxLocal = e.clientX - rect.left - drag.startX;
-        const myLocal = e.clientY - rect.top - drag.startY;
+        // Convert the pointer into the pin's local (unrotated) reference frame.
+        const mxLocal = toRef(e.clientX - rect.left, scale) - drag.startX;
+        const myLocal = toRef(e.clientY - rect.top, scale) - drag.startY;
         const r = (drag.startRotationDeg * Math.PI) / 180;
         const cos = Math.cos(-r);
         const sin = Math.sin(-r);
@@ -334,10 +396,10 @@ export function InspirationPage() {
         // Maintain aspect ratio by scaling both axes uniformly along the diagonal.
         const startDiag = Math.hypot(drag.startW / 2, drag.startH / 2);
         const newDiag = Math.max(Math.hypot(lx, ly), 30);
-        const scale = newDiag / startDiag;
-        const nw = Math.max(MIN_PIN_W, drag.startW * scale);
-        const nh = Math.max(MIN_PIN_H, drag.startH * scale);
-        setLiveTransform({
+        const factor = newDiag / startDiag;
+        const nw = Math.max(MIN_PIN_W, drag.startW * factor);
+        const nh = Math.max(MIN_PIN_H, drag.startH * factor);
+        setLive({
           x: drag.startX,
           y: drag.startY,
           width: nw,
@@ -347,22 +409,22 @@ export function InspirationPage() {
         return;
       }
 
-      // rotate: angle from pin center to current mouse, minus angle at drag start.
+      // rotate: angle from the pin's on-screen center to the pointer, minus the start angle.
       const angleNow = Math.atan2(
-        e.clientY - (rect.top + drag.startY),
-        e.clientX - (rect.left + drag.startX),
+        e.clientY - (rect.top + toScreen(drag.startY, scale)),
+        e.clientX - (rect.left + toScreen(drag.startX, scale)),
       );
       const deltaDeg = ((angleNow - drag.startAngleRad) * 180) / Math.PI;
       let next = drag.startRotationDeg + deltaDeg;
       // Soft snap to 0/90/180/270 within 4° for a satisfying click into orthogonal.
       const snapTargets = [-360, -270, -180, -90, 0, 90, 180, 270, 360];
-      for (const s of snapTargets) {
-        if (Math.abs(next - s) < 4) {
-          next = s;
+      for (const snap of snapTargets) {
+        if (Math.abs(next - snap) < 4) {
+          next = snap;
           break;
         }
       }
-      setLiveTransform({
+      setLive({
         x: drag.startX,
         y: drag.startY,
         width: drag.startW,
@@ -371,41 +433,50 @@ export function InspirationPage() {
       });
     };
 
-    const onUp = () => {
-      // Commit the live transform to the model.
-      setDrag((d) => {
-        if (!d) return null;
-        setLiveTransform((lt) => {
-          if (lt) {
-            void updateItem("inspiration", d.id, {
-              x: Math.round(lt.x),
-              y: Math.round(lt.y),
-              width: Math.round(lt.width),
-              height: Math.round(lt.height),
-              rotation: +lt.rotation.toFixed(2),
-            });
-          }
-          return null;
+    const finish = (commit: boolean) => {
+      const lt = liveRef.current;
+      if (commit && movedRef.current && lt) {
+        // Commit the live transform (reference space) to the model.
+        void updateItem("inspiration", drag.id, {
+          x: Math.round(lt.x),
+          y: Math.round(lt.y),
+          width: Math.round(lt.width),
+          height: Math.round(lt.height),
+          rotation: +lt.rotation.toFixed(2),
         });
-        return null;
-      });
+      } else if (commit && !movedRef.current && drag.mode === "move" && drag.wasSelected) {
+        // A tap (no movement) on an already-selected pin opens it — the touch
+        // equivalent of desktop double-click.
+        const pin = data.inspiration.find((p) => p.id === drag.id);
+        if (pin) {
+          if (pin.image) setLightbox(pin);
+          else setEditing({ ...pin });
+        }
+      }
+      setLive(null);
+      setDrag(null);
     };
 
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
-  }, [drag, updateItem]);
+  }, [drag, canvasW, data.inspiration, updateItem]);
 
   const newPinAtCenter = (): InspirationPin => ({
     id: uid("i"),
     color: "#f6d9d6",
     note: "",
     tag: defaultTag,
-    x: Math.round(canvasW / 2),
-    y: Math.round(CANVAS_HEIGHT / 2),
+    x: Math.round(REF_W / 2),
+    y: Math.round(REF_H / 2),
     width: DEFAULT_PIN_W,
     height: DEFAULT_PIN_H,
     rotation: 0,
@@ -432,12 +503,13 @@ export function InspirationPage() {
             <div className="eyebrow">Colour theme</div>
             <h2 style={{ fontSize: 26, fontStyle: "italic", marginTop: 6 }}>Our palette</h2>
           </div>
-          <button
-            className="btn btn-primary"
+          <Button
+            color="primary"
+            iconLeading={I.plus}
             onClick={() => setEditColor({ id: uid("c"), name: "", hex: "#f6d9d6" })}
           >
-            {I.plus} Add colour
-          </button>
+            Add colour
+          </Button>
         </div>
         <div
           className="grid"
@@ -451,18 +523,18 @@ export function InspirationPage() {
               onClick={() => setEditColor({ ...c })}
             >
               <div style={{ background: c.hex, height: 140, position: "relative" }}>
-                <button
-                  className="btn btn-sm btn-danger"
+                <Button
+                  size="sm"
+                  color="primary-destructive"
+                  iconLeading={I.trash}
                   style={{ position: "absolute", top: 8, right: 8, opacity: 0.9 }}
-                  onClick={(e) => {
+                  onClick={(e: ReactMouseEvent) => {
                     e.stopPropagation();
                     confirm(`Remove ${c.name}?`, () => {
                       void removeItem("palette", c.id);
                     });
                   }}
-                >
-                  {I.trash}
-                </button>
+                />
               </div>
               <div style={{ padding: "12px 14px" }}>
                 <div style={{ fontWeight: 500, fontSize: 14 }}>{c.name}</div>
@@ -488,18 +560,20 @@ export function InspirationPage() {
             <div className="eyebrow">Inspiration board</div>
             <h2 style={{ fontSize: 26, fontStyle: "italic", marginTop: 6 }}>The vibe</h2>
             <div style={{ color: "var(--ink-muted)", fontSize: 13, marginTop: 4 }}>
-              Click a pin to select. Drag to move, corner to resize, top handle to rotate.
+              Tap a pin to select it. Drag to move, corner to resize, top handle to rotate.
+              Tap a selected pin to open it.
             </div>
           </div>
-          <button className="btn btn-primary" onClick={() => setEditing(newPinAtCenter())}>
-            {I.plus} Add pin
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setEditing(newPinAtCenter())}>
+            Add pin
+          </Button>
         </div>
 
         <div
           ref={canvasRef}
-          onMouseDown={(e) => {
-            // Click on empty canvas deselects.
+          data-testid="board-canvas"
+          onPointerDown={(e) => {
+            // Tap/click on empty canvas deselects.
             if (e.target === e.currentTarget) setSelectedId(null);
           }}
           style={{
@@ -509,7 +583,7 @@ export function InspirationPage() {
               repeating-linear-gradient(90deg, var(--line-soft) 0, var(--line-soft) 1px, transparent 1px, transparent 40px)`,
             borderRadius: "var(--r-lg)",
             border: "1px solid var(--line)",
-            height: CANVAS_HEIGHT,
+            height: toScreen(REF_H, s),
             overflow: "hidden",
             userSelect: drag ? "none" : "auto",
           }}
@@ -540,12 +614,13 @@ export function InspirationPage() {
             return (
               <div
                 key={pin.id}
+                data-testid={`pin-${pin.id}`}
                 style={{
                   position: "absolute",
-                  left: t.x,
-                  top: t.y,
-                  width: t.width,
-                  height: t.height,
+                  left: toScreen(t.x, s),
+                  top: toScreen(t.y, s),
+                  width: toScreen(t.width, s),
+                  height: toScreen(t.height, s),
                   // translate(-50%,-50%) puts the pin's center on (x,y); rotation pivots there.
                   transform: `translate(-50%, -50%) rotate(${t.rotation}deg)`,
                   transformOrigin: "center center",
@@ -557,16 +632,16 @@ export function InspirationPage() {
                   borderRadius: 6,
                   overflow: "visible",
                   cursor: isDragging ? "grabbing" : "grab",
+                  touchAction: "none",
                 }}
-                onMouseDown={(e) => startDrag(e, "move", pin, baseT)}
+                onPointerDown={(e) => startDrag(e, "move", pin, baseT)}
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedId(pin.id);
                 }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  if (pin.image) setLightbox(pin);
-                  else setEditing({ ...pin });
+                  openPin(pin);
                 }}
               >
                 {/* Pin body */}
@@ -631,109 +706,149 @@ export function InspirationPage() {
                 {/* Selection chrome — only on the selected pin */}
                 {isSelected && (
                   <>
-                    {/* Toolbar (counter-rotated so buttons stay readable) */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        bottom: -40,
-                        left: "50%",
-                        transform: `translateX(-50%) rotate(${-t.rotation}deg)`,
-                        display: "flex",
-                        gap: 4,
-                        background: "var(--paper)",
-                        border: "1px solid var(--line)",
-                        borderRadius: 999,
-                        padding: 4,
-                        boxShadow: "var(--shadow-sm)",
-                        zIndex: 5,
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        className="btn btn-sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditing({ ...pin });
-                        }}
-                        title="Edit pin"
-                      >
-                        {I.edit}
-                      </button>
-                      {pin.image && (
-                        <button
-                          className="btn btn-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setLightbox(pin);
+                    {/* Toolbar (counter-rotated so buttons stay readable). Rendered
+                        above the pin when it sits near the bottom edge, otherwise
+                        overflow:hidden on the canvas would clip it out of reach. */}
+                    {(() => {
+                      const pinBottomOnScreen = toScreen(t.y, s) + toScreen(t.height, s) / 2;
+                      const above =
+                        pinBottomOnScreen + TOOLBAR_CLEARANCE > toScreen(REF_H, s);
+                      return (
+                        <div
+                          data-testid="pin-toolbar"
+                          data-placement={above ? "above" : "below"}
+                          style={{
+                            position: "absolute",
+                            ...(above
+                              ? { top: -(ROTATE_HANDLE_OFFSET + 64) }
+                              : { bottom: -TOOLBAR_CLEARANCE }),
+                            left: "50%",
+                            transform: `translateX(-50%) rotate(${-t.rotation}deg)`,
+                            display: "flex",
+                            gap: 4,
+                            background: "var(--paper)",
+                            border: "1px solid var(--line)",
+                            borderRadius: 999,
+                            padding: 4,
+                            boxShadow: "var(--shadow-sm)",
+                            zIndex: 5,
                           }}
-                          title="View full size"
+                          onPointerDown={(e) => e.stopPropagation()}
                         >
-                          ⛶
-                        </button>
-                      )}
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          confirm("Remove pin?", () => {
-                            void removeItem("inspiration", pin.id);
-                          });
-                        }}
-                        title="Remove pin"
-                      >
-                        {I.trash}
-                      </button>
-                    </div>
+                          <Button
+                            size="sm"
+                            color="secondary"
+                            iconLeading={I.edit}
+                            aria-label="Edit pin"
+                            onClick={(e: ReactMouseEvent) => {
+                              e.stopPropagation();
+                              setEditing({ ...pin });
+                            }}
+                          />
+                          {pin.image && (
+                            <Button
+                              size="sm"
+                              color="secondary"
+                              iconLeading={expandIcon}
+                              aria-label="View full size"
+                              onClick={(e: ReactMouseEvent) => {
+                                e.stopPropagation();
+                                setLightbox(pin);
+                              }}
+                            />
+                          )}
+                          <Button
+                            size="sm"
+                            color="primary-destructive"
+                            iconLeading={I.trash}
+                            aria-label="Remove pin"
+                            onClick={(e: ReactMouseEvent) => {
+                              e.stopPropagation();
+                              confirm("Remove pin?", () => {
+                                void removeItem("inspiration", pin.id);
+                              });
+                            }}
+                          />
+                        </div>
+                      );
+                    })()}
 
-                    {/* Rotate handle (top center, above pin) */}
+                    {/* Rotate handle (top center, above pin) — finger-sized hit
+                        area around a smaller visual knob. */}
                     <div
-                      onMouseDown={(e) => startDrag(e, "rotate", pin, baseT)}
+                      data-testid="rotate-handle"
+                      onPointerDown={(e) => startDrag(e, "rotate", pin, baseT)}
                       title="Rotate"
                       style={{
                         position: "absolute",
                         left: "50%",
-                        top: -ROTATE_HANDLE_OFFSET,
+                        top: -(ROTATE_HANDLE_OFFSET - 9 + HANDLE_HIT / 2),
                         transform: "translateX(-50%)",
-                        width: 18,
-                        height: 18,
-                        borderRadius: "50%",
-                        background: "var(--paper)",
-                        border: "2px solid var(--rose)",
+                        width: HANDLE_HIT,
+                        height: HANDLE_HIT,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
                         cursor: "grab",
+                        touchAction: "none",
                         zIndex: 6,
                       }}
-                    />
+                    >
+                      <div
+                        style={{
+                          width: HANDLE_VISUAL,
+                          height: HANDLE_VISUAL,
+                          borderRadius: "50%",
+                          background: "var(--paper)",
+                          border: "2px solid var(--rose)",
+                          pointerEvents: "none",
+                        }}
+                      />
+                    </div>
                     {/* Tether line from rotate handle to pin */}
                     <div
                       style={{
                         position: "absolute",
                         left: "50%",
-                        top: -ROTATE_HANDLE_OFFSET + 16,
+                        top: -7,
                         width: 2,
-                        height: ROTATE_HANDLE_OFFSET - 16,
+                        height: 7,
                         background: "var(--rose)",
                         transform: "translateX(-50%)",
                         pointerEvents: "none",
                         opacity: 0.6,
                       }}
                     />
-                    {/* Resize handle (bottom-right corner) */}
+                    {/* Resize handle (bottom-right corner) — same oversized hit area. */}
                     <div
-                      onMouseDown={(e) => startDrag(e, "resize", pin, baseT)}
+                      data-testid="resize-handle"
+                      onPointerDown={(e) => startDrag(e, "resize", pin, baseT)}
                       title="Resize"
                       style={{
                         position: "absolute",
-                        right: -7,
-                        bottom: -7,
-                        width: 14,
-                        height: 14,
-                        borderRadius: 3,
-                        background: "var(--paper)",
-                        border: "2px solid var(--rose)",
+                        right: -HANDLE_HIT / 2,
+                        bottom: -HANDLE_HIT / 2,
+                        width: HANDLE_HIT,
+                        height: HANDLE_HIT,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
                         cursor: "nwse-resize",
+                        touchAction: "none",
                         zIndex: 6,
                       }}
-                    />
+                    >
+                      <div
+                        style={{
+                          width: HANDLE_VISUAL,
+                          height: HANDLE_VISUAL,
+                          borderRadius: 6,
+                          background: "var(--paper)",
+                          border: "2px solid var(--rose)",
+                          pointerEvents: "none",
+                        }}
+                      />
+                    </div>
                   </>
                 )}
               </div>
@@ -752,26 +867,27 @@ export function InspirationPage() {
           title="Pin"
           footer={
             <>
-              <button
-                className="btn"
+              <Button
+                color="secondary"
                 onClick={() => {
                   setEditing(null);
                   setUploadError(null);
                 }}
               >
                 Cancel
-              </button>
-              <button
-                className="btn btn-primary"
+              </Button>
+              <Button
+                color="primary"
                 onClick={() => {
                   void savePin();
                 }}
               >
                 Save
-              </button>
+              </Button>
             </>
           }
         >
+          <div className="flex flex-col gap-3.5">
           <div className="field">
             <label className="label">Image</label>
             {editing.image ? (
@@ -796,13 +912,14 @@ export function InspirationPage() {
                     objectFit: "contain",
                   }}
                 />
-                <button
-                  className="btn btn-sm btn-danger"
+                <Button
+                  size="sm"
+                  color="primary-destructive"
                   style={{ position: "absolute", top: 8, right: 8 }}
                   onClick={() => setEditing({ ...editing, image: undefined })}
                 >
                   Remove image
-                </button>
+                </Button>
               </div>
             ) : (
               <div
@@ -817,14 +934,16 @@ export function InspirationPage() {
                   marginBottom: 8,
                 }}
               >
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <Button
                     type="button"
-                    className="btn btn-sm"
+                    size="sm"
+                    color="secondary"
+                    iconLeading={I.plus}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    {I.plus} Upload photo
-                  </button>
+                    Upload photo
+                  </Button>
                   <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
                     or paste an image URL below
                   </span>
@@ -839,11 +958,11 @@ export function InspirationPage() {
                     e.target.value = "";
                   }}
                 />
-                <input
-                  className="input"
+                <Input
                   placeholder="https://…"
                   onBlur={(e) => {
-                    void handleImageUrl(e.target.value.trim());
+                    const target = e.target as HTMLInputElement;
+                    void handleImageUrl(target.value.trim());
                   }}
                 />
                 {uploadError && (
@@ -854,38 +973,23 @@ export function InspirationPage() {
           </div>
 
           <div className="field-row">
-            <div className="field">
-              <label className="label">Swatch</label>
-              <input
-                className="input"
-                type="color"
-                value={editing.color}
-                onChange={(e) => setEditing({ ...editing, color: e.target.value })}
-                style={{ height: 44 }}
-              />
-            </div>
-            <div className="field">
-              <label className="label">Event tag</label>
-              <input
-                className="input"
-                list="pin-tags"
-                value={editing.tag}
-                onChange={(e) => setEditing({ ...editing, tag: e.target.value })}
-              />
-              <datalist id="pin-tags">
-                {tagSuggestions.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-            </div>
-          </div>
-          <div className="field">
-            <label className="label">Note</label>
-            <textarea
-              className="textarea"
-              value={editing.note}
-              onChange={(e) => setEditing({ ...editing, note: e.target.value })}
+            <Input
+              label="Swatch"
+              type="color"
+              value={editing.color}
+              onChange={(v) => setEditing({ ...editing, color: v })}
             />
+            <Input
+              label="Event tag"
+              value={editing.tag}
+              onChange={(v) => setEditing({ ...editing, tag: v })}
+            />
+          </div>
+          <TextArea
+            label="Note"
+            value={editing.note}
+            onChange={(v) => setEditing({ ...editing, note: v })}
+          />
           </div>
         </Modal>
       )}
@@ -897,33 +1001,28 @@ export function InspirationPage() {
           title="Colour"
           footer={
             <>
-              <button className="btn" onClick={() => setEditColor(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void saveColor(); }}>Save</button>
+              <Button color="secondary" onClick={() => setEditColor(null)}>Cancel</Button>
+              <Button color="primary" onClick={() => { void saveColor(); }}>Save</Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Name</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Name"
               value={editColor.name}
-              onChange={(e) => setEditColor({ ...editColor, name: e.target.value })}
+              onChange={(v) => setEditColor({ ...editColor, name: v })}
             />
-          </div>
-          <div className="field">
-            <label className="label">Hex</label>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                className="input"
+            <div className="field-row">
+              <Input
+                label="Hex"
                 type="color"
                 value={editColor.hex}
-                onChange={(e) => setEditColor({ ...editColor, hex: e.target.value })}
-                style={{ width: 80, height: 44 }}
+                onChange={(v) => setEditColor({ ...editColor, hex: v })}
               />
-              <input
-                className="input"
+              <Input
+                label="Hex code"
                 value={editColor.hex}
-                onChange={(e) => setEditColor({ ...editColor, hex: e.target.value })}
+                onChange={(v) => setEditColor({ ...editColor, hex: v })}
               />
             </div>
           </div>
@@ -938,18 +1037,19 @@ export function InspirationPage() {
           maxWidth={900}
           footer={
             <>
-              <button
-                className="btn"
+              <Button
+                color="secondary"
+                iconLeading={I.edit}
                 onClick={() => {
                   setEditing({ ...lightbox });
                   setLightbox(null);
                 }}
               >
-                {I.edit} Edit
-              </button>
-              <button className="btn" onClick={() => setLightbox(null)}>
+                Edit
+              </Button>
+              <Button color="secondary" onClick={() => setLightbox(null)}>
                 Close
-              </button>
+              </Button>
             </>
           }
         >

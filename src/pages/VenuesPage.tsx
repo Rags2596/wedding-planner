@@ -8,6 +8,11 @@ import { StatusChip } from "../components/StatusChip";
 import { formatMoney } from "../utils/format";
 import { uid } from "../utils/ids";
 import type { Venue, VenueStatus } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { TextArea } from "@/components/base/textarea/textarea";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 
 const STATUSES: VenueStatus[] = ["considering", "shortlisted", "visiting", "booked"];
 
@@ -49,9 +54,9 @@ export function VenuesPage() {
         title="Venues"
         sub="Shortlist the places, keep notes on the visits, compare pricing side-by-side."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyVenue())}>
-            {I.plus} Add venue
-          </button>
+          <Button size="sm" color="primary" iconLeading={I.plus} onClick={() => setEditing(emptyVenue())}>
+            Add venue
+          </Button>
         }
       />
 
@@ -156,19 +161,19 @@ export function VenuesPage() {
                   borderTop: "1px solid var(--line-soft)",
                 }}
               >
-                <button className="btn btn-sm" onClick={() => setEditing({ ...v })}>
-                  {I.edit} Edit
-                </button>
-                <button
-                  className="btn btn-sm btn-danger"
+                <Button size="sm" color="secondary" iconLeading={I.edit} onClick={() => setEditing({ ...v })}>
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  color="primary-destructive"
+                  iconLeading={I.trash}
                   onClick={() =>
                     confirm(`Remove ${v.name}?`, () => {
                       void removeItem("venues", v.id);
                     })
                   }
-                >
-                  {I.trash}
-                </button>
+                />
               </div>
             </div>
           </div>
@@ -188,117 +193,87 @@ export function VenuesPage() {
           title={data.venues.some((v) => v.id === editing.id) ? "Edit venue" : "Add venue"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>
+              <Button color="secondary" onClick={() => setEditing(null)}>
                 Cancel
-              </button>
-              <button
-                className="btn btn-primary"
+              </Button>
+              <Button
+                color="primary"
                 onClick={() => {
                   void save();
                 }}
               >
                 Save
-              </button>
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Name</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Name"
               value={editing.name}
-              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, name: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">City</label>
-              <input
-                className="input"
+            <div className="field-row">
+              <Input
+                label="City"
                 value={editing.city}
-                onChange={(e) => setEditing({ ...editing, city: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, city: v })}
+              />
+              <Input
+                label="Capacity"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.capacity)}
+                onChange={(v) => setEditing({ ...editing, capacity: Number(v) || 0 })}
               />
             </div>
-            <div className="field">
-              <label className="label">Capacity</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.capacity}
-                onChange={(e) => setEditing({ ...editing, capacity: +e.target.value })}
+            <div className="field-row">
+              <Input
+                label="Price ($)"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.price)}
+                onChange={(v) => setEditing({ ...editing, price: Number(v) || 0 })}
               />
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Price ($)</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.price}
-                onChange={(e) => setEditing({ ...editing, price: +e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label className="label">Status</label>
-              <select
-                className="select"
+              <NativeSelect
+                label="Status"
                 value={editing.status}
                 onChange={(e) =>
                   setEditing({ ...editing, status: e.target.value as VenueStatus })
                 }
-              >
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s[0].toUpperCase() + s.slice(1)}
-                  </option>
-                ))}
-              </select>
+                options={STATUSES.map((s) => ({
+                  label: s[0].toUpperCase() + s.slice(1),
+                  value: s,
+                }))}
+              />
             </div>
-          </div>
-          <div className="field">
-            <label className="label">Pros</label>
-            <textarea
-              className="textarea"
+            <TextArea
+              label="Pros"
               value={editing.pros}
-              onChange={(e) => setEditing({ ...editing, pros: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, pros: v })}
             />
-          </div>
-          <div className="field">
-            <label className="label">Cons</label>
-            <textarea
-              className="textarea"
+            <TextArea
+              label="Cons"
               value={editing.cons}
-              onChange={(e) => setEditing({ ...editing, cons: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, cons: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Rating</label>
-              <select
-                className="select"
-                value={editing.rating}
-                onChange={(e) => setEditing({ ...editing, rating: +e.target.value })}
-              >
-                {[0, 1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    {n} star{n !== 1 ? "s" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div
-              className="field"
-              style={{ display: "flex", alignItems: "flex-end", gap: 8, paddingBottom: 4 }}
-            >
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-                <input
-                  type="checkbox"
-                  checked={editing.visited}
-                  onChange={(e) => setEditing({ ...editing, visited: e.target.checked })}
-                />{" "}
-                Visited
-              </label>
+            <div className="field-row">
+              <NativeSelect
+                label="Rating"
+                value={String(editing.rating)}
+                onChange={(e) => setEditing({ ...editing, rating: Number(e.target.value) || 0 })}
+                options={[0, 1, 2, 3, 4, 5].map((n) => ({
+                  label: `${n} star${n !== 1 ? "s" : ""}`,
+                  value: String(n),
+                }))}
+              />
+              <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: 4 }}>
+                <Checkbox
+                  label="Visited"
+                  isSelected={editing.visited}
+                  onChange={(v) => setEditing({ ...editing, visited: v })}
+                />
+              </div>
             </div>
           </div>
         </Modal>

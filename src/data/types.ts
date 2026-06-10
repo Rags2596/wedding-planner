@@ -12,7 +12,7 @@ export type PaymentStatus =
 export type RsvpStatus = "yes" | "no" | "maybe" | "pending";
 export type ThankYouStatus = "sent" | "pending" | "not-started";
 export type Side = "Bride" | "Groom" | "Both";
-export type Owner = "Both" | "Priya" | "James" | string;
+export type Owner = "Both" | string;
 export type Meal = "veg" | "non-veg" | "—";
 export type TableShape = "round" | "long";
 

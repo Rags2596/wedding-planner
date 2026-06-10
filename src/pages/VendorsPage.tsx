@@ -7,6 +7,10 @@ import { PageHead } from "../components/PageHead";
 import { StatusChip } from "../components/StatusChip";
 import { uid } from "../utils/ids";
 import type { PaymentStatus, Vendor } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { TextArea } from "@/components/base/textarea/textarea";
+import { NativeSelect } from "@/components/base/select/select-native";
 
 const STATUSES: { value: PaymentStatus; label: string }[] = [
   { value: "inquiry", label: "Inquiry sent" },
@@ -56,9 +60,9 @@ export function VendorsPage() {
         title="Vendors"
         sub="Contacts, statuses, and the tiny notes that'll matter on the day."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyVendor())}>
-            {I.plus} Add vendor
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setEditing(emptyVendor())}>
+            Add vendor
+          </Button>
         }
       />
 
@@ -96,16 +100,34 @@ export function VendorsPage() {
                   }}
                 >
                   {v.phone && (
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      {I.phone} <span>{v.phone}</span>
+                    <div className="min-w-0" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {I.phone}{" "}
+                      <a className="min-w-0 break-all" href={`tel:${v.phone.replace(/\s+/g, "")}`}>
+                        {v.phone}
+                      </a>
                     </div>
                   )}
                   {v.email && v.email !== "—" && (
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      {I.mail} <span>{v.email}</span>
+                    <div className="min-w-0" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {I.mail}{" "}
+                      <a className="min-w-0 break-all" href={`mailto:${v.email}`}>
+                        {v.email}
+                      </a>
                     </div>
                   )}
-                  {v.instagram && <div style={{ color: "var(--rose)" }}>{v.instagram}</div>}
+                  {v.instagram && (
+                    <div className="min-w-0" style={{ color: "var(--rose)" }}>
+                      <a
+                        className="min-w-0 break-all"
+                        style={{ color: "inherit" }}
+                        href={`https://instagram.com/${v.instagram.replace(/^@/, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {v.instagram}
+                      </a>
+                    </div>
+                  )}
                 </div>
                 {v.notes && (
                   <div
@@ -123,19 +145,19 @@ export function VendorsPage() {
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-                  <button className="btn btn-sm" onClick={() => setEditing({ ...v })}>
-                    {I.edit} Edit
-                  </button>
-                  <button
-                    className="btn btn-sm btn-danger"
+                  <Button size="sm" color="secondary" iconLeading={I.edit} onClick={() => setEditing({ ...v })}>
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    color="primary-destructive"
+                    iconLeading={I.trash}
                     onClick={() =>
                       confirm(`Remove ${v.name}?`, () => {
                         void removeItem("vendors", v.id);
                       })
                     }
-                  >
-                    {I.trash}
-                  </button>
+                  />
                 </div>
               </div>
             ))}
@@ -150,88 +172,70 @@ export function VendorsPage() {
           title={data.vendors.some((v) => v.id === editing.id) ? "Edit vendor" : "Add vendor"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Business name</label>
-              <input
-                className="input"
+          <div className="flex flex-col gap-3.5">
+            <div className="field-row">
+              <Input
+                label="Business name"
                 value={editing.name}
-                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, name: v })}
               />
-            </div>
-            <div className="field">
-              <label className="label">Role / category</label>
-              <input
-                className="input"
+              <Input
+                label="Role / category"
                 value={editing.role}
-                onChange={(e) => setEditing({ ...editing, role: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, role: v })}
                 placeholder="Photographer, DJ, Florist..."
               />
             </div>
-          </div>
-          <div className="field">
-            <label className="label">Contact person</label>
-            <input
-              className="input"
+            <Input
+              label="Contact person"
               value={editing.contact}
-              onChange={(e) => setEditing({ ...editing, contact: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, contact: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Phone</label>
-              <input
-                className="input"
+            <div className="field-row">
+              <Input
+                label="Phone"
                 value={editing.phone}
-                onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, phone: v })}
               />
-            </div>
-            <div className="field">
-              <label className="label">Email</label>
-              <input
-                className="input"
+              <Input
+                label="Email"
                 value={editing.email}
-                onChange={(e) => setEditing({ ...editing, email: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, email: v })}
               />
             </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Instagram</label>
-              <input
-                className="input"
+            <div className="field-row">
+              <Input
+                label="Instagram"
                 value={editing.instagram ?? ""}
-                onChange={(e) => setEditing({ ...editing, instagram: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, instagram: v })}
               />
-            </div>
-            <div className="field">
-              <label className="label">Status</label>
-              <select
-                className="select"
+              <NativeSelect
+                label="Status"
                 value={editing.status}
                 onChange={(e) =>
                   setEditing({ ...editing, status: e.target.value as PaymentStatus })
                 }
-              >
-                {STATUSES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                options={STATUSES.map((s) => ({ label: s.label, value: s.value }))}
+              />
             </div>
-          </div>
-          <div className="field">
-            <label className="label">Notes</label>
-            <textarea
-              className="textarea"
+            <TextArea
+              label="Notes"
               value={editing.notes}
-              onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, notes: v })}
             />
           </div>
         </Modal>

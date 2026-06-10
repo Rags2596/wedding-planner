@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type MouseEvent } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
@@ -8,6 +8,9 @@ import { StatusChip } from "../components/StatusChip";
 import { formatMoney } from "../utils/format";
 import { uid } from "../utils/ids";
 import type { BudgetLine, PaymentStatus } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
 
 const STATUSES: { value: PaymentStatus; label: string }[] = [
   { value: "not-started", label: "Not started" },
@@ -26,6 +29,12 @@ const CHART_COLORS = [
 
 const th: CSSProperties = { textAlign: "left", padding: "12px 16px", fontWeight: 500 };
 const td: CSSProperties = { padding: "12px 16px", fontSize: 13.5, verticalAlign: "middle" };
+
+/** Percentage width clamped to [0, 100]; safe when `whole` is 0 (no NaN/Infinity). */
+function pctWidth(part: number, whole: number): string {
+  if (!whole) return "0%";
+  return Math.min(100, Math.max(0, (part / whole) * 100)) + "%";
+}
 
 function emptyLine(): BudgetLine {
   return {
@@ -65,9 +74,9 @@ export function BudgetPage() {
         title="Budget"
         sub="Set the ceiling, track estimates vs. actuals, and see what's already paid."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyLine())}>
-            {I.plus} Add line
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setEditing(emptyLine())}>
+            Add line
+          </Button>
         }
       />
 
@@ -78,9 +87,9 @@ export function BudgetPage() {
             <div style={{ fontFamily: "var(--serif)", fontSize: 28, fontStyle: "italic" }}>
               {formatMoney(data.budgetTotal)}
             </div>
-            <button className="btn btn-sm" onClick={() => setEditTotal(true)}>
+            <Button size="sm" color="secondary" onClick={() => setEditTotal(true)}>
               Edit
-            </button>
+            </Button>
           </div>
         </div>
         <div className="card">
@@ -108,7 +117,7 @@ export function BudgetPage() {
           <div className="progress" style={{ marginTop: 10 }}>
             <div
               className="progress-fill ok"
-              style={{ width: (totalPaid / data.budgetTotal) * 100 + "%" }}
+              style={{ width: pctWidth(totalPaid, data.budgetTotal) }}
             />
           </div>
         </div>
@@ -151,10 +160,43 @@ export function BudgetPage() {
             />
           ))}
         </div>
+        <div
+          data-testid="budget-legend"
+          style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", marginTop: 12 }}
+        >
+          {data.budget.map((b, i) => (
+            <div
+              key={b.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12.5,
+                color: "var(--ink-soft)",
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: 3,
+                  flexShrink: 0,
+                  background: CHART_COLORS[i % CHART_COLORS.length],
+                }}
+              />
+              <span>{b.category}</span>
+              <span className="mono" style={{ color: "var(--ink-muted)" }}>
+                {formatMoney(b.estimated)}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="card-flush">
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="overflow-x-auto">
+        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
           <thead>
             <tr
               style={{
@@ -176,7 +218,11 @@ export function BudgetPage() {
           </thead>
           <tbody>
             {data.budget.map((b) => (
-              <tr key={b.id} style={{ borderTop: "1px solid var(--line-soft)" }}>
+              <tr
+                key={b.id}
+                style={{ borderTop: "1px solid var(--line-soft)", cursor: "pointer" }}
+                onClick={() => setEditing({ ...b })}
+              >
                 <td style={td}><strong style={{ fontWeight: 500 }}>{b.category}</strong></td>
                 <td style={{ ...td, color: "var(--ink-soft)" }}>{b.vendor}</td>
                 <td style={{ ...td, textAlign: "right" }} className="mono">
@@ -192,20 +238,28 @@ export function BudgetPage() {
                   <StatusChip status={b.status} />
                 </td>
                 <td style={{ ...td, textAlign: "right" }}>
-                  <button className="btn btn-sm" onClick={() => setEditing({ ...b })}>
-                    {I.edit}
-                  </button>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    style={{ marginLeft: 6 }}
-                    onClick={() =>
-                      confirm(`Remove ${b.category}?`, () => {
-                        void removeItem("budget", b.id);
-                      })
-                    }
-                  >
-                    {I.trash}
-                  </button>
+                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    <Button
+                      size="sm"
+                      color="secondary"
+                      iconLeading={I.edit}
+                      onClick={(e: MouseEvent) => {
+                        e.stopPropagation();
+                        setEditing({ ...b });
+                      }}
+                    />
+                    <Button
+                      size="sm"
+                      color="primary-destructive"
+                      iconLeading={I.trash}
+                      onClick={(e: MouseEvent) => {
+                        e.stopPropagation();
+                        confirm(`Remove ${b.category}?`, () => {
+                          void removeItem("budget", b.id);
+                        });
+                      }}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
@@ -226,6 +280,7 @@ export function BudgetPage() {
             </tr>
           </tfoot>
         </table>
+        </div>
       </div>
 
       {editing && (
@@ -235,72 +290,68 @@ export function BudgetPage() {
           title={data.budget.some((b) => b.id === editing.id) ? "Edit line" : "Add line"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              {data.budget.some((b) => b.id === editing.id) && (
+                <Button
+                  color="tertiary-destructive"
+                  onClick={() => {
+                    const line = editing;
+                    setEditing(null);
+                    confirm(`Remove ${line.category}?`, () => {
+                      void removeItem("budget", line.id);
+                    });
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+              <Button color="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button color="primary" onClick={() => { void save(); }}>Save</Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Category</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Category"
               value={editing.category}
-              onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, category: v })}
             />
-          </div>
-          <div className="field">
-            <label className="label">Vendor</label>
-            <input
-              className="input"
+            <Input
+              label="Vendor"
               value={editing.vendor}
-              onChange={(e) => setEditing({ ...editing, vendor: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, vendor: v })}
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Estimated ($)</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.estimated}
-                onChange={(e) => setEditing({ ...editing, estimated: +e.target.value })}
+            <div className="field-row">
+              <Input
+                label="Estimated ($)"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.estimated)}
+                onChange={(v) => setEditing({ ...editing, estimated: Number(v) || 0 })}
+              />
+              <Input
+                label="Actual ($)"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.actual)}
+                onChange={(v) => setEditing({ ...editing, actual: Number(v) || 0 })}
               />
             </div>
-            <div className="field">
-              <label className="label">Actual ($)</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.actual}
-                onChange={(e) => setEditing({ ...editing, actual: +e.target.value })}
+            <div className="field-row">
+              <Input
+                label="Paid ($)"
+                type="text"
+                inputMode="numeric"
+                value={String(editing.paid)}
+                onChange={(v) => setEditing({ ...editing, paid: Number(v) || 0 })}
               />
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Paid ($)</label>
-              <input
-                className="input"
-                type="number"
-                value={editing.paid}
-                onChange={(e) => setEditing({ ...editing, paid: +e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label className="label">Status</label>
-              <select
-                className="select"
+              <NativeSelect
+                label="Status"
                 value={editing.status}
                 onChange={(e) =>
                   setEditing({ ...editing, status: e.target.value as PaymentStatus })
                 }
-              >
-                {STATUSES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                options={STATUSES.map((s) => ({ label: s.label, value: s.value }))}
+              />
             </div>
           </div>
         </Modal>
@@ -313,18 +364,18 @@ export function BudgetPage() {
           title="Edit total budget"
           footer={
             <>
-              <button className="btn" onClick={() => setEditTotal(false)}>Done</button>
+              <Button color="secondary" onClick={() => setEditTotal(false)}>Done</Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Total budget ($)</label>
-            <input
-              className="input"
-              type="number"
-              value={data.budgetTotal}
-              onChange={(e) => {
-                void setTopLevel("budgetTotal", +e.target.value);
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Total budget ($)"
+              type="text"
+              inputMode="numeric"
+              value={String(data.budgetTotal)}
+              onChange={(v) => {
+                void setTopLevel("budgetTotal", Number(v) || 0);
               }}
             />
           </div>

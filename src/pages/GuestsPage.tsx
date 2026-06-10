@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type MouseEvent } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
@@ -8,6 +8,10 @@ import { StatusChip } from "../components/StatusChip";
 import { StatMini2 } from "../components/StatCards";
 import { uid } from "../utils/ids";
 import type { Guest, Meal, RsvpStatus, Side } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 
 const th: CSSProperties = { textAlign: "left", padding: "11px 14px", fontWeight: 500 };
 const td: CSSProperties = { padding: "11px 14px", fontSize: 13.5, verticalAlign: "top" };
@@ -82,9 +86,9 @@ export function GuestsPage() {
         title="Guest list"
         sub="Everyone we want there. Dietary needs, which ceremonies they'll attend, plus-ones — all in one place."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyGuest())}>
-            {I.plus} Add guest
-          </button>
+          <Button color="primary" iconLeading={I.plus} onClick={() => setEditing(emptyGuest())}>
+            Add guest
+          </Button>
         }
       />
 
@@ -109,50 +113,53 @@ export function GuestsPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="row-wrap">
-          <input
-            className="input"
-            style={{ maxWidth: 260 }}
+          <Input
+            className="max-w-[260px]"
             placeholder="Search by name..."
             value={filter.q}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+            onChange={(v) => setFilter({ ...filter, q: v })}
           />
           <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>SIDE:</span>
           {(["all", "Bride", "Groom"] as const).map((o) => (
-            <button
+            <Button
               key={o}
-              className={"btn btn-sm" + (filter.side === o ? " btn-primary" : "")}
+              size="sm"
+              color={filter.side === o ? "primary" : "secondary"}
               onClick={() => setFilter({ ...filter, side: o })}
             >
               {o}
-            </button>
+            </Button>
           ))}
           <span style={{ fontSize: 12, color: "var(--ink-muted)", marginLeft: 10 }}>RSVP:</span>
           {(["all", "yes", "maybe", "pending", "no"] as const).map((o) => (
-            <button
+            <Button
               key={o}
-              className={"btn btn-sm" + (filter.rsvp === o ? " btn-primary" : "")}
+              size="sm"
+              color={filter.rsvp === o ? "primary" : "secondary"}
               onClick={() => setFilter({ ...filter, rsvp: o })}
             >
               {o}
-            </button>
+            </Button>
           ))}
           {events.length > 0 && (
             <>
               <span style={{ fontSize: 12, color: "var(--ink-muted)", marginLeft: 10 }}>EVENT:</span>
-              <button
-                className={"btn btn-sm" + (filter.event === "all" ? " btn-primary" : "")}
+              <Button
+                size="sm"
+                color={filter.event === "all" ? "primary" : "secondary"}
                 onClick={() => setFilter({ ...filter, event: "all" })}
               >
                 all
-              </button>
+              </Button>
               {events.map((ev) => (
-                <button
+                <Button
                   key={ev.id}
-                  className={"btn btn-sm" + (filter.event === ev.id ? " btn-primary" : "")}
+                  size="sm"
+                  color={filter.event === ev.id ? "primary" : "secondary"}
                   onClick={() => setFilter({ ...filter, event: ev.id })}
                 >
                   {ev.label}
-                </button>
+                </Button>
               ))}
             </>
           )}
@@ -160,7 +167,8 @@ export function GuestsPage() {
       </div>
 
       <div className="card-flush">
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="overflow-x-auto">
+        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
           <thead>
             <tr
               style={{
@@ -228,22 +236,23 @@ export function GuestsPage() {
                   {g.dietary || "—"}
                 </td>
                 <td style={{ ...td, textAlign: "right" }}>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    onClick={(e) => {
+                  <Button
+                    size="sm"
+                    color="tertiary-destructive"
+                    iconLeading={I.trash}
+                    onClick={(e: MouseEvent) => {
                       e.stopPropagation();
                       confirm(`Remove ${g.name}?`, () => {
                         void removeItem("guests", g.id);
                       });
                     }}
-                  >
-                    {I.trash}
-                  </button>
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {editing && (
@@ -254,140 +263,137 @@ export function GuestsPage() {
           title={data.guests.some((g) => g.id === editing.id) ? "Edit guest" : "Add guest"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              {data.guests.some((g) => g.id === editing.id) && (
+                <Button
+                  color="tertiary-destructive"
+                  onClick={() => {
+                    const g = editing;
+                    setEditing(null);
+                    confirm(`Remove ${g.name}?`, () => {
+                      void removeItem("guests", g.id);
+                    });
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Name</label>
-              <input
-                className="input"
+          <div className="flex flex-col gap-3.5">
+            <div className="field-row">
+              <Input
+                label="Name"
                 value={editing.name}
-                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, name: v })}
                 autoFocus
               />
-            </div>
-            <div className="field">
-              <label className="label">Relation</label>
-              <input
-                className="input"
+              <Input
+                label="Relation"
                 value={editing.relation}
-                onChange={(e) => setEditing({ ...editing, relation: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, relation: v })}
               />
             </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Side</label>
-              <select
-                className="select"
+            <div className="field-row">
+              <NativeSelect
+                label="Side"
                 value={editing.side}
                 onChange={(e) => setEditing({ ...editing, side: e.target.value as Side })}
-              >
-                <option>Bride</option>
-                <option>Groom</option>
-                <option>Both</option>
-              </select>
-            </div>
-            <div className="field">
-              <label className="label">RSVP</label>
-              <select
-                className="select"
+                options={(["Bride", "Groom", "Both"] as const).map((o) => ({
+                  label: o,
+                  value: o,
+                }))}
+              />
+              <NativeSelect
+                label="RSVP"
                 value={editing.rsvp}
-                onChange={(e) =>
-                  setEditing({ ...editing, rsvp: e.target.value as RsvpStatus })
-                }
-              >
-                <option value="pending">Pending</option>
-                <option value="yes">Yes</option>
-                <option value="maybe">Maybe</option>
-                <option value="no">No</option>
-              </select>
+                onChange={(e) => setEditing({ ...editing, rsvp: e.target.value as RsvpStatus })}
+                options={[
+                  { label: "Pending", value: "pending" },
+                  { label: "Yes", value: "yes" },
+                  { label: "Maybe", value: "maybe" },
+                  { label: "No", value: "no" },
+                ]}
+              />
             </div>
-          </div>
-          <div className="field">
-            <label className="label">Events attending</label>
-            {events.length === 0 ? (
-              <div style={{ color: "var(--ink-muted)", fontSize: 12.5, fontStyle: "italic" }}>
-                Add events in Settings to tag guests.
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {events.map((ev) => {
-                  const active = editing.events.includes(ev.id);
-                  return (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      className={"btn btn-sm" + (active ? " btn-accent" : "")}
-                      onClick={() =>
-                        setEditing({
-                          ...editing,
-                          events: active
-                            ? editing.events.filter((x) => x !== ev.id)
-                            : [...editing.events, ev.id],
-                        })
-                      }
-                      title={ev.hint || undefined}
-                    >
-                      {ev.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div className="field-row">
             <div className="field">
-              <label className="label">Meal</label>
-              <select
-                className="select"
+              <label className="label">Events attending</label>
+              {events.length === 0 ? (
+                <div style={{ color: "var(--ink-muted)", fontSize: 12.5, fontStyle: "italic" }}>
+                  Add events in Settings to tag guests.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {events.map((ev) => {
+                    const active = editing.events.includes(ev.id);
+                    return (
+                      <Button
+                        key={ev.id}
+                        size="sm"
+                        color={active ? "primary" : "secondary"}
+                        onClick={() =>
+                          setEditing({
+                            ...editing,
+                            events: active
+                              ? editing.events.filter((x) => x !== ev.id)
+                              : [...editing.events, ev.id],
+                          })
+                        }
+                      >
+                        {ev.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="field-row">
+              <NativeSelect
+                label="Meal"
                 value={editing.meal}
                 onChange={(e) => setEditing({ ...editing, meal: e.target.value as Meal })}
-              >
-                <option value="veg">Vegetarian</option>
-                <option value="non-veg">Non-veg</option>
-                <option value="—">—</option>
-              </select>
-            </div>
-            <div className="field">
-              <label className="label">Dietary notes</label>
-              <input
-                className="input"
+                options={[
+                  { label: "Vegetarian", value: "veg" },
+                  { label: "Non-veg", value: "non-veg" },
+                  { label: "—", value: "—" },
+                ]}
+              />
+              <Input
+                label="Dietary notes"
                 value={editing.dietary}
-                onChange={(e) => setEditing({ ...editing, dietary: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, dietary: v })}
                 placeholder="Allergies, Jain, vegan..."
               />
             </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Phone</label>
-              <input
-                className="input"
+            <div className="field-row">
+              <Input
+                label="Phone"
                 value={editing.phone}
-                onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, phone: v })}
               />
-            </div>
-            <div className="field">
-              <label className="label">Address / City</label>
-              <input
-                className="input"
+              <Input
+                label="Address / City"
                 value={editing.address}
-                onChange={(e) => setEditing({ ...editing, address: e.target.value })}
+                onChange={(v) => setEditing({ ...editing, address: v })}
               />
             </div>
+            <Checkbox
+              label="Bringing a plus-one"
+              isSelected={editing.plusOne}
+              onChange={(v) => setEditing({ ...editing, plusOne: v })}
+            />
           </div>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={editing.plusOne}
-              onChange={(e) => setEditing({ ...editing, plusOne: e.target.checked })}
-            />{" "}
-            Bringing a plus-one
-          </label>
         </Modal>
       )}
       {confirmNode}

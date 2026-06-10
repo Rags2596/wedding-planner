@@ -1,8 +1,19 @@
 import { useState, type ReactNode } from "react";
+import { CalendarDate, type DateValue } from "@internationalized/date";
 import { useWedding } from "../hooks/useWedding";
 import type { OnboardingPayload, WeddingEvent } from "../data/types";
 import { EVENT_PRESETS } from "../data/eventPresets";
 import { uid } from "../utils/ids";
+import { DatePicker } from "@/components/application/date-picker/date-picker";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+
+/** "YYYY-MM-DD" → DateValue (null if empty/invalid). */
+function parseISO(value: string): DateValue | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  return new CalendarDate(Number(m[1]), Number(m[2]), Number(m[3]));
+}
 
 const TOTAL_STEPS = 6;
 
@@ -172,25 +183,19 @@ export function OnboardingPage() {
             sub="The names that go on the invitation."
           >
             <div className="field-row">
-              <div className="field">
-                <label className="label">Partner A</label>
-                <input
-                  className="input"
-                  value={partnerA}
-                  onChange={(e) => setPartnerA(e.target.value)}
-                  autoFocus
-                  placeholder="e.g. Priya"
-                />
-              </div>
-              <div className="field">
-                <label className="label">Partner B</label>
-                <input
-                  className="input"
-                  value={partnerB}
-                  onChange={(e) => setPartnerB(e.target.value)}
-                  placeholder="e.g. James"
-                />
-              </div>
+              <Input
+                label="Partner A"
+                value={partnerA}
+                onChange={(v) => setPartnerA(v)}
+                autoFocus
+                placeholder="First name"
+              />
+              <Input
+                label="Partner B"
+                value={partnerB}
+                onChange={(v) => setPartnerB(v)}
+                placeholder="First name"
+              />
             </div>
           </Step>
         )}
@@ -203,23 +208,17 @@ export function OnboardingPage() {
           >
             <div className="field">
               <label className="label">Wedding date</label>
-              <input
-                className="input"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                autoFocus
+              <DatePicker
+                value={parseISO(date)}
+                onChange={(v) => setDate(v ? v.toString() : "")}
               />
             </div>
-            <div className="field">
-              <label className="label">Venue city (optional)</label>
-              <input
-                className="input"
-                value={venueCity}
-                onChange={(e) => setVenueCity(e.target.value)}
-                placeholder="e.g. Goa, India"
-              />
-            </div>
+            <Input
+              label="Venue city (optional)"
+              value={venueCity}
+              onChange={(v) => setVenueCity(v)}
+              placeholder="e.g. Goa, India"
+            />
           </Step>
         )}
 
@@ -242,15 +241,15 @@ export function OnboardingPage() {
                     {group.events.map((ev) => {
                       const active = selectedIds.has(ev.id);
                       return (
-                        <button
+                        <Button
                           key={ev.id}
-                          type="button"
-                          className={"onboarding-pill" + (active ? " active" : "")}
+                          size="sm"
+                          color={active ? "primary" : "secondary"}
                           onClick={() => togglePreset(ev)}
                           title={ev.hint}
                         >
                           {ev.label}
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -264,41 +263,40 @@ export function OnboardingPage() {
                 >
                   Add your own
                 </div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <input
-                    className="input"
-                    style={{ flex: "1 1 180px", minWidth: 0 }}
-                    placeholder="Event name (e.g. Tea ceremony)"
-                    value={customLabel}
-                    onChange={(e) => setCustomLabel(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addCustom();
-                      }
-                    }}
-                  />
-                  <input
-                    className="input"
-                    style={{ flex: "1 1 180px", minWidth: 0 }}
-                    placeholder="Short hint (optional)"
-                    value={customHint}
-                    onChange={(e) => setCustomHint(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addCustom();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-primary"
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+                  <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+                    <Input
+                      placeholder="Event name (e.g. Tea ceremony)"
+                      value={customLabel}
+                      onChange={(v) => setCustomLabel(v)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addCustom();
+                        }
+                      }}
+                    />
+                  </div>
+                  <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+                    <Input
+                      placeholder="Short hint (optional)"
+                      value={customHint}
+                      onChange={(v) => setCustomHint(v)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addCustom();
+                        }
+                      }}
+                    />
+                  </div>
+                  <Button
+                    color="primary"
                     onClick={addCustom}
-                    disabled={!customLabel.trim()}
+                    isDisabled={!customLabel.trim()}
                   >
                     Add
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -308,7 +306,7 @@ export function OnboardingPage() {
                     className="eyebrow"
                     style={{ marginBottom: 8, fontSize: 11, letterSpacing: "0.1em" }}
                   >
-                    Selected ({selectedList.length}) — drag order sets sequence; rename or remove as needed
+                    Selected ({selectedList.length}) — use the arrows to set the running order; rename or remove as needed
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {selectedList.map((ev, idx) => {
@@ -318,6 +316,7 @@ export function OnboardingPage() {
                           key={ev.id}
                           style={{
                             display: "flex",
+                            flexWrap: "wrap",
                             alignItems: "center",
                             gap: 8,
                             padding: "8px 10px",
@@ -328,53 +327,53 @@ export function OnboardingPage() {
                         >
                           {isEditing ? (
                             <>
-                              <input
-                                className="input"
-                                style={{ flex: "1 1 140px", minWidth: 0 }}
-                                value={editLabel}
-                                onChange={(e) => setEditLabel(e.target.value)}
-                                autoFocus
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    commitEdit();
-                                  }
-                                  if (e.key === "Escape") setEditingId(null);
-                                }}
-                              />
-                              <input
-                                className="input"
-                                style={{ flex: "1 1 140px", minWidth: 0 }}
-                                value={editHint}
-                                placeholder="Hint (optional)"
-                                onChange={(e) => setEditHint(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    commitEdit();
-                                  }
-                                  if (e.key === "Escape") setEditingId(null);
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-primary"
+                              <div style={{ flex: "1 1 140px", minWidth: 0 }}>
+                                <Input
+                                  value={editLabel}
+                                  onChange={(v) => setEditLabel(v)}
+                                  autoFocus
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      commitEdit();
+                                    }
+                                    if (e.key === "Escape") setEditingId(null);
+                                  }}
+                                />
+                              </div>
+                              <div style={{ flex: "1 1 140px", minWidth: 0 }}>
+                                <Input
+                                  value={editHint}
+                                  placeholder="Hint (optional)"
+                                  onChange={(v) => setEditHint(v)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      commitEdit();
+                                    }
+                                    if (e.key === "Escape") setEditingId(null);
+                                  }}
+                                />
+                              </div>
+                              <Button
+                                size="sm"
+                                color="primary"
                                 onClick={commitEdit}
-                                disabled={!editLabel.trim()}
+                                isDisabled={!editLabel.trim()}
                               >
                                 Save
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
+                              </Button>
+                              <Button
+                                size="sm"
+                                color="secondary"
                                 onClick={() => setEditingId(null)}
                               >
                                 Cancel
-                              </button>
+                              </Button>
                             </>
                           ) : (
                             <>
-                              <div style={{ flex: 1 }}>
+                              <div style={{ flex: "1 1 140px", minWidth: 0 }}>
                                 <div style={{ fontWeight: 500, fontSize: 14 }}>{ev.label}</div>
                                 {ev.hint && (
                                   <div style={{ color: "var(--ink-muted)", fontSize: 12 }}>
@@ -382,38 +381,38 @@ export function OnboardingPage() {
                                   </div>
                                 )}
                               </div>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
+                              <Button
+                                size="sm"
+                                color="secondary"
                                 onClick={() => move(ev.id, -1)}
-                                disabled={idx === 0}
+                                isDisabled={idx === 0}
                                 title="Move up"
                               >
                                 ↑
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
+                              </Button>
+                              <Button
+                                size="sm"
+                                color="secondary"
                                 onClick={() => move(ev.id, 1)}
-                                disabled={idx === selectedList.length - 1}
+                                isDisabled={idx === selectedList.length - 1}
                                 title="Move down"
                               >
                                 ↓
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
+                              </Button>
+                              <Button
+                                size="sm"
+                                color="secondary"
                                 onClick={() => startEdit(ev)}
                               >
                                 Edit
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-danger"
+                              </Button>
+                              <Button
+                                size="sm"
+                                color="primary-destructive"
                                 onClick={() => removeSelected(ev.id)}
                               >
                                 Remove
-                              </button>
+                              </Button>
                             </>
                           )}
                         </div>
@@ -438,28 +437,24 @@ export function OnboardingPage() {
             title="What's the ceiling?"
             sub="Total budget across everything — venue, vendors, outfits, the lot. Just a starting number."
           >
-            <div className="field">
-              <label className="label">Total budget (AUD)</label>
-              <input
-                className="input"
-                type="number"
-                value={budget}
-                min={0}
-                step={1_000}
-                onChange={(e) => setBudget(+e.target.value)}
-                autoFocus
-              />
-            </div>
+            <Input
+              label="Total budget (AUD)"
+              type="text"
+              inputMode="numeric"
+              value={String(budget)}
+              onChange={(v) => setBudget(Number(v) || 0)}
+              autoFocus
+            />
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               {[20_000, 40_000, 60_000, 100_000].map((n) => (
-                <button
+                <Button
                   key={n}
-                  type="button"
-                  className="btn btn-sm"
+                  size="sm"
+                  color="secondary"
                   onClick={() => setBudget(n)}
                 >
                   ${(n / 1_000).toFixed(0)}k
-                </button>
+                </Button>
               ))}
             </div>
           </Step>
@@ -488,52 +483,52 @@ export function OnboardingPage() {
         <div className="onboarding-actions">
           <div>
             {step > 0 && step < TOTAL_STEPS - 1 && (
-              <button className="btn" onClick={back}>
+              <Button color="secondary" onClick={back}>
                 ← Back
-              </button>
+              </Button>
             )}
           </div>
           <div className="right">
             {step === 0 && (
-              <button className="btn btn-primary" onClick={next}>
+              <Button color="primary" onClick={next}>
                 Let&rsquo;s start →
-              </button>
+              </Button>
             )}
             {step > 0 && step < TOTAL_STEPS - 2 && (
-              <button className="btn btn-primary" onClick={next} disabled={!canAdvance}>
+              <Button color="primary" onClick={next} isDisabled={!canAdvance}>
                 Next →
-              </button>
+              </Button>
             )}
             {step === TOTAL_STEPS - 2 && (
-              <button
-                className="btn btn-accent"
+              <Button
+                color="primary"
                 onClick={next}
-                disabled={!canAdvance || submitting}
+                isDisabled={!canAdvance || submitting}
               >
                 Finish ♡
-              </button>
+              </Button>
             )}
             {step === TOTAL_STEPS - 1 && !submitting && !error && (
-              <button
-                className="btn btn-primary"
+              <Button
+                color="primary"
                 onClick={() => {
                   /* provider will swap to app once onboarded; no-op if already swapped */
                 }}
-                disabled
+                isDisabled
               >
                 Taking you in…
-              </button>
+              </Button>
             )}
             {step === TOTAL_STEPS - 1 && error && (
-              <button
-                className="btn btn-primary"
+              <Button
+                color="primary"
                 onClick={() => {
                   setError(null);
                   setStep(TOTAL_STEPS - 2);
                 }}
               >
                 Try again
-              </button>
+              </Button>
             )}
           </div>
         </div>

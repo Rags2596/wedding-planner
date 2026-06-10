@@ -7,6 +7,8 @@ import { PageHead } from "../components/PageHead";
 import { uid } from "../utils/ids";
 import { EVENT_PRESETS, type EventPreset } from "../data/eventPresets";
 import type { Couple, Guest, WeddingEvent } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
 
 export function SettingsPage() {
   const { data, addItem, updateItem, removeItem, replaceCollection, setTopLevel } =
@@ -132,12 +134,12 @@ export function SettingsPage() {
         sub="Manage the ceremonies and events that shape your planner — add your own or pick from the preset library."
         actions={
           <>
-            <button className="btn" onClick={() => setPresetsOpen(true)}>
+            <Button color="secondary" onClick={() => setPresetsOpen(true)}>
               From presets
-            </button>
-            <button className="btn btn-primary" onClick={openNew} style={{ marginLeft: 8 }}>
-              {I.plus} Add event
-            </button>
+            </Button>
+            <Button color="primary" iconLeading={I.plus} onClick={openNew}>
+              Add event
+            </Button>
           </>
         }
       />
@@ -178,38 +180,48 @@ export function SettingsPage() {
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  flexWrap: "wrap",
                   gap: 12,
                   padding: "10px 4px",
                   borderTop: idx > 0 ? "1px solid var(--line-soft)" : "none",
                 }}
               >
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: "1 1 180px", minWidth: 0 }}>
                   <div style={{ fontWeight: 500 }}>{ev.label}</div>
                   {ev.hint && (
                     <div style={{ color: "var(--ink-muted)", fontSize: 12 }}>{ev.hint}</div>
                   )}
                 </div>
-                <button
-                  className="btn btn-sm"
+                <Button
+                  size="sm"
+                  color="secondary"
                   onClick={() => void move(ev, -1)}
-                  disabled={idx === 0}
-                  title="Move up"
+                  isDisabled={idx === 0}
+                  aria-label="Move up"
                 >
                   ↑
-                </button>
-                <button
-                  className="btn btn-sm"
+                </Button>
+                <Button
+                  size="sm"
+                  color="secondary"
                   onClick={() => void move(ev, 1)}
-                  disabled={idx === events.length - 1}
-                  title="Move down"
+                  isDisabled={idx === events.length - 1}
+                  aria-label="Move down"
                 >
                   ↓
-                </button>
-                <button className="btn btn-sm" onClick={() => openEdit(ev)}>
-                  {I.edit}
-                </button>
-                <button
-                  className="btn btn-sm btn-danger"
+                </Button>
+                <Button
+                  size="sm"
+                  color="secondary"
+                  iconLeading={I.edit}
+                  aria-label="Edit"
+                  onClick={() => openEdit(ev)}
+                />
+                <Button
+                  size="sm"
+                  color="primary-destructive"
+                  iconLeading={I.trash}
+                  aria-label="Remove"
                   onClick={() =>
                     confirm(
                       `Remove "${ev.label}"? It will also be removed from any guests tagged with it.`,
@@ -218,9 +230,7 @@ export function SettingsPage() {
                       },
                     )
                   }
-                >
-                  {I.trash}
-                </button>
+                />
               </div>
             ))}
           </div>
@@ -234,33 +244,31 @@ export function SettingsPage() {
           title={isNew ? "Add event" : "Edit event"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button
-                className="btn btn-primary"
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
                 onClick={() => { void saveEvent(); }}
-                disabled={!editing.label.trim()}
+                isDisabled={!editing.label.trim()}
               >
                 Save
-              </button>
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Event name</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Event name"
               value={editing.label}
-              onChange={(e) => setEditing({ ...editing, label: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, label: v })}
               autoFocus
               placeholder="e.g. Tea ceremony, Sangeet"
             />
-          </div>
-          <div className="field">
-            <label className="label">Short hint (optional)</label>
-            <input
-              className="input"
+            <Input
+              label="Short hint (optional)"
               value={editing.hint}
-              onChange={(e) => setEditing({ ...editing, hint: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, hint: v })}
               placeholder="e.g. Chinese family blessing"
             />
           </div>
@@ -278,22 +286,22 @@ export function SettingsPage() {
           title="Add from presets"
           footer={
             <>
-              <button
-                className="btn"
+              <Button
+                color="secondary"
                 onClick={() => {
                   setPresetsOpen(false);
                   setPresetSelection(new Set());
                 }}
               >
                 Cancel
-              </button>
-              <button
-                className="btn btn-primary"
+              </Button>
+              <Button
+                color="primary"
                 onClick={() => { void addSelectedPresets(); }}
-                disabled={presetSelection.size === 0}
+                isDisabled={presetSelection.size === 0}
               >
                 Add {presetSelection.size || ""} event{presetSelection.size === 1 ? "" : "s"}
-              </button>
+              </Button>
             </>
           }
         >

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { useWedding } from "../hooks/useWedding";
 import { useConfirm } from "../hooks/useConfirm";
 import { I } from "../components/Icon";
@@ -6,6 +6,10 @@ import { Modal } from "../components/Modal";
 import { PageHead } from "../components/PageHead";
 import { uid } from "../utils/ids";
 import type { Owner, Todo } from "../data/types";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 
 const BUCKETS = [
   "12+ months",
@@ -59,11 +63,11 @@ export function TodosPage() {
       <PageHead
         eyebrow="The list that grows shorter"
         title="To-do"
-        sub="Grouped by how far out we are. Tick things off, drag as the day gets closer."
+        sub="Grouped by how far out we are. Tick things off as the day gets closer."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(emptyTodo())}>
-            {I.plus} Add task
-          </button>
+          <Button size="sm" color="primary" iconLeading={I.plus} onClick={() => setEditing(emptyTodo())}>
+            Add task
+          </Button>
         }
       />
 
@@ -88,38 +92,32 @@ export function TodosPage() {
           <div className="row-wrap">
             <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>FILTER:</span>
             {(["all", ...OWNERS] as const).map((o) => (
-              <button
+              <Button
                 key={o}
-                className={"btn btn-sm" + (filter === o ? " btn-primary" : "")}
+                size="sm"
+                color={filter === o ? "primary" : "secondary"}
                 onClick={() => setFilter(o)}
               >
                 {o}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
         <div className="progress" style={{ marginTop: 14 }}>
           <div
             className="progress-fill ok"
-            style={{ width: (done / data.todos.length) * 100 + "%" }}
+            style={{
+              width: data.todos.length > 0 ? (done / data.todos.length) * 100 + "%" : "0%",
+            }}
           />
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 16, overflowX: "auto", paddingBottom: 12 }}>
+      <div className="flex flex-col gap-4 md:flex-row md:overflow-x-auto md:pb-3">
         {BUCKETS.map((b) => {
           const items = filtered.filter((t) => t.bucket === b);
           return (
-            <div
-              key={b}
-              style={{
-                minWidth: 280,
-                flex: "1 0 280px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-              }}
-            >
+            <div key={b} className="flex flex-col gap-2 md:min-w-[280px] md:flex-[1_0_280px]">
               <div
                 style={{
                   display: "flex",
@@ -156,25 +154,30 @@ export function TodosPage() {
                   >
                     <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                       <button
+                        aria-label={`Mark "${t.title}" as ${t.done ? "not done" : "done"}`}
+                        // p-3 + -m-3 = >=44px tap target around the 20px visual circle
+                        className="-m-3 flex shrink-0 cursor-pointer items-center justify-center p-3"
                         onClick={(e) => {
                           e.stopPropagation();
                           toggle(t.id);
                         }}
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 6,
-                          border: "1.5px solid " + (t.done ? "var(--ok)" : "var(--line)"),
-                          background: t.done ? "var(--ok)" : "transparent",
-                          color: "white",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                          marginTop: 1,
-                        }}
                       >
-                        {t.done && I.check}
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: 6,
+                            border: "1.5px solid " + (t.done ? "var(--ok)" : "var(--line)"),
+                            background: t.done ? "var(--ok)" : "transparent",
+                            color: "white",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          {t.done && I.check}
+                        </span>
                       </button>
                       <div
                         style={{
@@ -197,28 +200,30 @@ export function TodosPage() {
                       <span className="chip chip-blush" style={{ fontSize: 10.5 }}>
                         {t.owner}
                       </span>
-                      <button
-                        className="btn btn-sm btn-danger"
-                        style={{ padding: "3px 7px" }}
-                        onClick={(e) => {
+                      <Button
+                        size="sm"
+                        color="tertiary-destructive"
+                        iconLeading={I.trash}
+                        aria-label={`Delete "${t.title}"`}
+                        onClick={(e: MouseEvent<HTMLButtonElement>) => {
                           e.stopPropagation();
                           confirm(`Remove "${t.title}"?`, () => {
                             void removeItem("todos", t.id);
                           });
                         }}
-                      >
-                        {I.trash}
-                      </button>
+                      />
                     </div>
                   </div>
                 ))}
-                <button
-                  className="btn btn-ghost btn-sm"
+                <Button
+                  size="sm"
+                  color="tertiary"
+                  iconLeading={I.plus}
                   onClick={() => setEditing(emptyTodo(b))}
-                  style={{ marginTop: 4 }}
+                  className="mt-1 justify-start"
                 >
-                  {I.plus} Add
-                </button>
+                  Add
+                </Button>
               </div>
             </div>
           );
@@ -232,58 +237,47 @@ export function TodosPage() {
           title={data.todos.some((t) => t.id === editing.id) ? "Edit task" : "Add task"}
           footer={
             <>
-              <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { void save(); }}>Save</button>
+              <Button color="secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="primary"
+                onClick={() => {
+                  void save();
+                }}
+              >
+                Save
+              </Button>
             </>
           }
         >
-          <div className="field">
-            <label className="label">Task</label>
-            <input
-              className="input"
+          <div className="flex flex-col gap-3.5">
+            <Input
+              label="Task"
               value={editing.title}
-              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+              onChange={(v) => setEditing({ ...editing, title: v })}
               autoFocus
             />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label className="label">When</label>
-              <select
-                className="select"
+            <div className="field-row">
+              <NativeSelect
+                label="When"
                 value={editing.bucket}
                 onChange={(e) => setEditing({ ...editing, bucket: e.target.value })}
-              >
-                {BUCKETS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label className="label">Owner</label>
-              <select
-                className="select"
+                options={BUCKETS.map((b) => ({ label: b, value: b }))}
+              />
+              <NativeSelect
+                label="Owner"
                 value={editing.owner}
                 onChange={(e) => setEditing({ ...editing, owner: e.target.value })}
-              >
-                {OWNERS.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+                options={OWNERS.map((o) => ({ label: o, value: o }))}
+              />
             </div>
+            <Checkbox
+              label="Done"
+              isSelected={editing.done}
+              onChange={(v) => setEditing({ ...editing, done: v })}
+            />
           </div>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={editing.done}
-              onChange={(e) => setEditing({ ...editing, done: e.target.checked })}
-            />{" "}
-            Done
-          </label>
         </Modal>
       )}
       {confirmNode}

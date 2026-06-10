@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useWedding } from "../hooks/useWedding";
 import { daysUntil, formatDate, formatMoney } from "../utils/format";
 import { StatCard } from "../components/StatCards";
+import { Button } from "@/components/base/buttons/button";
 
 export function OverviewPage() {
   const { data } = useWedding();
@@ -97,7 +98,7 @@ export function OverviewPage() {
         style={{
           background: "linear-gradient(135deg, var(--blush) 0%, var(--sky) 50%, var(--butter) 100%)",
           border: "none",
-          padding: "40px 44px",
+          padding: "clamp(24px, 6vw, 44px)",
           marginBottom: 28,
           position: "relative",
           overflow: "hidden",
@@ -108,13 +109,14 @@ export function OverviewPage() {
             Our day
           </div>
           <div
+            className="text-[length:clamp(32px,9vw,58px)]"
             style={{
-              fontSize: 58,
               lineHeight: 1,
               fontStyle: "italic",
               marginBottom: 8,
               fontFamily: "var(--serif)",
               color: "var(--ink)",
+              overflowWrap: "anywhere",
             }}
           >
             {partnerA}{" "}
@@ -220,7 +222,7 @@ export function OverviewPage() {
         />
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: "1.3fr 1fr", gap: 24, marginBottom: 28 }}>
+      <div className="grid g-2" style={{ marginBottom: 28 }}>
         <div className="card">
           <div
             style={{
@@ -234,9 +236,9 @@ export function OverviewPage() {
               <div className="card-title">Next up</div>
               <div className="card-sub">Tasks waiting on you &amp; {partnerB}</div>
             </div>
-            <button className="btn btn-sm" onClick={() => navigate("/todos")}>
+            <Button size="sm" color="secondary" onClick={() => navigate("/todos")}>
               See all →
-            </button>
+            </Button>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {upcoming.map((t) => (
@@ -245,6 +247,7 @@ export function OverviewPage() {
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  flexWrap: "wrap",
                   gap: 12,
                   padding: "10px 4px",
                   borderBottom: "1px solid var(--line-soft)",
@@ -301,7 +304,7 @@ export function OverviewPage() {
         </div>
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 24, marginBottom: 28 }}>
+      <div className="grid g-3" style={{ marginBottom: 28 }}>
         <div className="card">
           <div className="card-title">Palette</div>
           <div className="card-sub">Our colours</div>
@@ -328,13 +331,15 @@ export function OverviewPage() {
               </div>
             ))}
           </div>
-          <button
-            className="btn btn-sm"
-            style={{ marginTop: 12, width: "100%" }}
+          <Button
+            size="sm"
+            color="secondary"
+            className="w-full"
+            style={{ marginTop: 12 }}
             onClick={() => navigate("/inspiration")}
           >
             View inspiration board →
-          </button>
+          </Button>
         </div>
 
         <div className="card">
@@ -387,26 +392,9 @@ export function OverviewPage() {
               <button
                 key={l.path}
                 onClick={() => navigate(l.path)}
-                style={{
-                  padding: "14px 10px",
-                  borderRadius: 12,
-                  background: "var(--cream-2)",
-                  border: "1px solid var(--line-soft)",
-                  textAlign: "left",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  transition: "all 0.15s",
-                  cursor: "pointer",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--blush)";
-                  e.currentTarget.style.borderColor = "var(--blush-deep)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "var(--cream-2)";
-                  e.currentTarget.style.borderColor = "var(--line-soft)";
-                }}
+                // `!` needed: the legacy unlayered `button { background/border: none }`
+                // rule in index.css otherwise beats layered Tailwind utilities.
+                className="flex cursor-pointer flex-col gap-1 rounded-[12px] border! border-[var(--line-soft)]! bg-[var(--cream-2)]! px-2.5 py-3.5 text-left transition-colors hover:border-[var(--blush-deep)]! hover:bg-[var(--blush)]!"
               >
                 <span style={{ fontSize: 18 }}>{l.icon}</span>
                 <span style={{ fontSize: 13, fontWeight: 500 }}>{l.label}</span>
